@@ -333,7 +333,7 @@ function clientRead(m) {
     case 'welcome':
     case 'start': {
       readRoom(m);
-      const same = m.t === 'welcome' && game.match && m.match && game.match.startsAt === m.match.startsAt; // a new host, same match
+      const same = m.t === 'welcome' && game.match && m.match && Math.abs(game.match.startsAt - m.match.startsAt) < 0.05; // a new host, same match
       if (same) return emit('chat', 'Back in the match');
       if (m.match) {
         endMatch();
