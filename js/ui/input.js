@@ -1,0 +1,134 @@
+/**
+ * Keyboard and mouse -> the local player's cmd.
+ *
+ * The mouse is locked to the game while playing. If the browser refuses to lock it, the game still works:
+ * move the mouse to look, and hold it near an edge of the screen to keep turning.
+ */
+import { clamp, emit } from '../core/util.js';
+import { game, save } from '../core/state.js';
+import { WEAPONS } from '../game/weapons.js';
+import { rc, useStreak } from '../game/streaks.js';
+import { renderer } from '../render/renderer.js';
+
+const canvas = renderer.domElement;
+const held = new Set();
+let buttons = 0,
+  mouseX = 0, mouseY = 0,
+  lastShift = -9,
+  tac = false,
+  everLocked = false;
+export let loose = false; // playing without mouse lock
+
+export function lockMouse() {
+  if (loose) return;
+  const refused = () => {
+    if (everLocked) return emit('lockLost'); // pressed Esc a moment ago; browsers make you wait a second
+    loose = true;
+    document.body.classList.add('loose');
+  };
+  try {
+    const p = canvas.requestPointerLock();
+    p?.catch?.(refused);
+  } catch {
+    refused();
+  }
+}
+export function freeMouse() {
+  held.clear();
+  buttons = 0;
+  if (document.pointerLockElement) document.exitPointerLock();
+}
+document.addEventListener('pointerlockchange', () => {
+  if (document.pointerLockElement === canvas) everLocked = true;
+  else if (game.screen === 'playing' && !game.spectating) emit('lockLost');
+});
+
+const playing = () => game.screen === 'playing' && game.me;
+
+addEventListener('keydown', (e) => {
+  if (e.target.matches?.('input, select')) return;
+  if (e.code === 'Escape' && (loose || game.spectating) && game.screen === 'playing') emit('lockLost');
+  if (game.screen !== 'playing') return;
+  if (['Tab', 'Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
+  if (e.repeat) return;
+  held.add(e.code);
+  if (!playing()) return;
+  const me = game.me, c = me.cmd;
+  switch (e.code) {
+    case 'ShiftLeft': // double tap for a tactical sprint
+      tac = game.time - lastShift < 0.32;
+      lastShift = game.time;
+      break;
+    case 'KeyC': c.crouchPressed = true; break;
+    case 'KeyR': c.reload = true; break;
+    case 'KeyG': c.grenade = true; break;
+    case 'KeyV': c.melee = true; break;
+    case 'KeyQ': c.swap = true; break;
+    case 'Digit1': if (me.slot !== 0) c.swap = true; break;
+    case 'Digit2': if (me.slot !== 1) c.swap = true; break;
+    case 'Digit3': useStreak(me, 'rc'); break;
+    case 'Digit4': useStreak(me, 'uav'); break;
+    case 'Digit5': useStreak(me, 'marbles'); break;
+  }
+});
+addEventListener('keyup', (e) => held.delete(e.code));
+addEventListener('blur', () => { held.clear(); buttons = 0; });
+addEventListener('contextmenu', (e) => game.screen === 'playing' && e.preventDefault());
+
+addEventListener('mousedown', (e) => {
+  if (!playing()) return;
+  if (!loose && document.pointerLockElement !== canvas) return lockMouse();
+  buttons |= 1 << e.button;
+  if (e.button === 0) {
+    game.me.cmd.firePressed = true;
+    if (rc) rc.input.boom = true;
+  }
+});
+addEventListener('mouseup', (e) => (buttons &= ~(1 << e.button)));
+addEventListener('wheel', () => { if (playing() && game.me.swapping <= 0) game.me.cmd.swap = true; }, { passive: true });
+
+addEventListener('mousemove', (e) => {
+  mouseX = e.clientX / innerWidth;
+  mouseY = e.clientY / innerHeight;
+  if (!playing() || !game.me.alive || (!loose && document.pointerLockElement !== canvas)) return;
+  if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return; // browser glitch
+  const me = game.me, w = WEAPONS[me.weapons[me.slot].id];
+  const zoom = 1 - me.ads * (1 - (w.adsFov / save.fov) * 0.95);
+  const k = 0.0022 * save.sens * zoom;
+  me.cmd.yaw -= e.movementX * k;
+  me.cmd.pitch = clamp(me.cmd.pitch - e.movementY * k, -1.5, 1.5);
+});
+
+export const scoreboardHeld = () => held.has('Tab');
+
+/** Called once per frame, before the simulation runs. */
+export function readInput(dt) {
+  const me = game.me;
+  if (!me) return;
+  const c = me.cmd;
+  const k = (...codes) => codes.some((code) => held.has(code));
+  const fwd = (k('KeyW', 'ArrowUp') ? 1 : 0) - (k('KeyS', 'ArrowDown') ? 1 : 0),
+    side = (k('KeyD', 'ArrowRight') ? 1 : 0) - (k('KeyA', 'ArrowLeft') ? 1 : 0);
+
+  if (loose) {
+    const edge = (v) => (v < 0.12 ? (v - 0.12) / 0.12 : v > 0.88 ? (v - 0.88) / 0.12 : 0);
+    c.yaw -= edge(mouseX) * dt * 2.6 * save.sens;
+    c.pitch = clamp(c.pitch - edge(mouseY) * dt * 1.4 * save.sens, -1.5, 1.5);
+  }
+  if (rc) {
+    rc.input.gas = fwd;
+    rc.input.steer = side;
+    rc.input.jump = k('Space');
+  }
+  const len = Math.hypot(fwd, side) || 1,
+    s = Math.sin(c.yaw), q = Math.cos(c.yaw);
+  c.x = (-s * fwd + q * side) / len;
+  c.z = (-q * fwd - s * side) / len;
+  c.jump = k('Space');
+  c.crouch = k('KeyC');
+  c.sprint = k('ShiftLeft', 'ShiftRight');
+  if (!c.sprint) tac = false;
+  c.tac = tac;
+  c.fire = !!(buttons & 1);
+  c.ads = !!(buttons & 4);
+}
