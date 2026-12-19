@@ -7,6 +7,7 @@
 import { clamp, emit } from '../core/util.js';
 import { game, save } from '../core/state.js';
 import { WEAPONS } from '../game/weapons.js';
+import { buy } from '../game/modes.js';
 import { rc, useStreak } from '../game/streaks.js';
 import { renderer } from '../render/renderer.js';
 
@@ -21,7 +22,9 @@ export let loose = false; // playing without mouse lock
 
 export function lockMouse() {
   if (loose) return;
+  const clicked = navigator.userActivation?.isActive ?? true;
   const refused = () => {
+    if (!clicked) return; // an online match began by itself: the HUD asks for a click
     if (everLocked) return emit('lockLost'); // pressed Esc a moment ago; browsers make you wait a second
     loose = true;
     document.body.classList.add('loose');
@@ -64,6 +67,8 @@ addEventListener('keydown', (e) => {
     case 'KeyG': c.grenade = true; break;
     case 'KeyV': c.melee = true; break;
     case 'KeyQ': c.swap = true; break;
+    case 'KeyF': buy(me, 'gun'); break;
+    case 'KeyE': buy(me, 'ammo'); break;
     case 'Digit1': if (me.slot !== 0) c.swap = true; break;
     case 'Digit2': if (me.slot !== 1) c.swap = true; break;
     case 'Digit3': useStreak(me, 'rc'); break;
@@ -99,6 +104,8 @@ addEventListener('mousemove', (e) => {
   me.cmd.pitch = clamp(me.cmd.pitch - e.movementY * k, -1.5, 1.5);
 });
 
+/** Waiting for a click before the mouse can be locked. */
+export const needsClick = () => playing() && !loose && document.pointerLockElement !== canvas;
 export const scoreboardHeld = () => held.has('Tab');
 
 /** Called once per frame, before the simulation runs. */

@@ -4,6 +4,8 @@
  */
 import { V3, clamp, on } from '../core/util.js';
 import { game, save } from '../core/state.js';
+import { WEAPONS } from '../game/weapons.js';
+import { cuesFor } from '../render/reload.js';
 import { camera } from '../render/renderer.js';
 
 let ctx = null, master = null, noiseBuf = null;
@@ -97,9 +99,20 @@ on('boom', ({ point }) => {
   hiss(1100, 0.9, 1.3, { pos: point });
   tone(120, 32, 0.6, 1.1, { pos: point, type: 'sine' });
 });
+const CLACK = {
+  out: (o) => { hiss(2300, 0.07, 0.5, { type: 'bandpass', q: 3, ...o }); tone(330, 210, 0.07, 0.25, { type: 'square', ...o }); },
+  in: (o) => { hiss(1500, 0.09, 0.9, { type: 'bandpass', q: 2, ...o }); tone(190, 80, 0.1, 0.6, { type: 'square', ...o }); },
+  pull: (o) => hiss(3200, 0.11, 0.55, { type: 'bandpass', q: 4, ...o }),
+  snap: (o) => { hiss(4200, 0.05, 0.8, { type: 'bandpass', q: 3, ...o }); tone(520, 260, 0.05, 0.35, { type: 'square', ...o }); },
+  shell: (o) => { hiss(2000, 0.06, 0.6, { type: 'bandpass', q: 3, ...o }); tone(300, 420, 0.06, 0.3, { type: 'square', ...o }); },
+};
 on('reload', (f) => {
-  if (f !== game.me) return;
-  for (const t of [0.25, 0.9, 1.25]) hiss(2600, 0.05, 0.22, { type: 'bandpass', delay: t, q: 4 });
+  // each sound lands on the moment it happens in the animation
+  const id = f.weapons[f.slot].id, life = f.spawns;
+  for (const [t, name] of cuesFor(id))
+    setTimeout(() => {
+      if (f.reloading > 0 && f.spawns === life && f.weapons[f.slot].id === id) CLACK[name](f === game.me ? {} : { pos: f.pos });
+    }, t * WEAPONS[id].reload * 1000);
 });
 on('swap', (f) => f === game.me && hiss(2200, 0.07, 0.15, { type: 'bandpass', q: 3 }));
 on('dry', (f) => f === game.me && hiss(4000, 0.03, 0.25, { type: 'bandpass', q: 5 }));
@@ -116,6 +129,11 @@ on('streakUsed', ({ f }) => {
   (good ? [392, 523] : [330, 247]).forEach((n, i) => tone(n, n, 0.2, 0.25, { type: 'sawtooth', delay: i * 0.14 }));
 });
 on('matchOver', (r) => (r.won === false ? [392, 330, 262] : [523, 659, 784, 1047]).forEach((n, i) => tone(n, n, 0.32, 0.3, { type: 'square', delay: i * 0.16 })));
+
+on('flagTaken', ({ team }) => (!game.me || team === game.me.team ? [523, 784] : [370, 262]).forEach((n, i) => tone(n, n, 0.22, 0.28, { type: 'square', delay: i * 0.12 })));
+on('waveStart', () => [110, 104, 98].forEach((n, i) => tone(n, n * 0.96, 0.7, 0.45, { type: 'sawtooth', delay: i * 0.45 })));
+on('waveDone', () => [392, 494, 587].forEach((n, i) => tone(n, n, 0.25, 0.25, { type: 'square', delay: i * 0.12 })));
+on('bought', () => [880, 1175].forEach((n, i) => tone(n, n, 0.1, 0.25, { type: 'square', delay: i * 0.07 })));
 
 const strideOf = new WeakMap();
 /** Footsteps, for anyone close enough to hear. */

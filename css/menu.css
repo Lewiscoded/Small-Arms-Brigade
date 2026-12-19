@@ -99,3 +99,26 @@ tr.you { background: rgba(255, 210, 60, 0.2); }
   th { font-size: 14px; padding: 4px; }
   td { padding: 4px; }
 }
+
+/* Playing online */
+.note { min-height: 1.4em; font-weight: 600; color: var(--sticker); }
+.note.bad { color: #ff9a86; }
+#page nav.modes { grid-template-columns: 1fr 1fr; max-width: 520px; margin-bottom: 14px; }
+#page nav.modes .big { grid-column: auto; font-size: 21px; }
+#menu .big.alt { background: var(--green); color: var(--cream); box-shadow: inset 0 2px 0 var(--green-hi), 0 5px 0 var(--green-lo); }
+.join { display: flex; gap: 12px; }
+#code { width: 150px; height: 50px; border: 0; border-radius: 8px; padding: 0 14px; background: var(--cream); color: var(--ink); font: 400 27px/1 var(--title); letter-spacing: 0.12em; -webkit-user-select: text; user-select: text; }
+.invite { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; margin-bottom: 12px; border-radius: 10px; background: var(--green-lo); }
+.invite small { display: block; line-height: 1; }
+.invite .code { font: 400 40px/1.1 var(--title); letter-spacing: 0.08em; color: var(--sticker); }
+.sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.side { padding: 10px 12px; border-radius: 10px; background: rgba(0, 0, 0, 0.35); border-top: 4px solid var(--c); display: flex; flex-direction: column; gap: 6px; }
+.side h4 { margin: 0; font: 400 19px/1.1 var(--title); color: var(--c); }
+.side ul { margin: 0; padding: 0; list-style: none; flex: 1; }
+.side li { display: flex; align-items: center; gap: 7px; }
+.side li span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.side li small { font-size: 15px; opacity: 0.8; white-space: nowrap; }
+.side .none { opacity: 0.6; }
+.lvl { min-width: 22px; text-align: center; border-radius: 4px; background: var(--sticker); color: var(--ink); font-size: 15px; line-height: 1.4; }
+#menu .side button { min-height: 44px; padding: 4px 10px; font-size: 17px; text-align: center; }
+@media (max-width: 480px) { #page nav.modes { grid-template-columns: 1fr; } }

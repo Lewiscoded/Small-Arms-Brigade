@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { V3, on, rand } from '../core/util.js';
 import { game } from '../core/state.js';
+import { WEAPONS } from '../game/weapons.js';
 import { mat } from './materials.js';
 import { camera, scene } from './renderer.js';
 
@@ -121,6 +122,15 @@ on('kill', ({ target }) => {
   const p = target.pos.clone();
   p.y += 1;
   burst(p, target.color, 22, 4.5, 0.08);
+});
+on('reload', (f) => {
+  // the empty magazine hits the floor, where everyone can see it
+  const time = f.spawns;
+  setTimeout(() => {
+    if (f.reloading <= 0 || f.spawns !== time || f.weapons[f.slot].id === 'shotgun') return;
+    const at = new V3(f.pos.x - Math.sin(f.yaw) * 0.5, f.pos.y + f.eye - 0.5, f.pos.z - Math.cos(f.yaw) * 0.5);
+    burst(at, 0x2a2c31, 1, 1.2, 0.16);
+  }, WEAPONS[f.weapons[f.slot].id].reload * 250);
 });
 on('boom', ({ point, radius }) => {
   light(point, 320, radius * 4);

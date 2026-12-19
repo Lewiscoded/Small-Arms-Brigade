@@ -100,7 +100,10 @@ export function drawMinimap(dt) {
   for (const f of game.fighters) {
     if (!f.alive || f === me) continue;
     if (!isEnemy(me, f)) dot(f.pos.x, f.pos.z, '#8fe36a', f.yaw);
-    else {
+    else if (f.broken) {
+      // broken toys show when they're close, or when there are only a few left
+      if (f.pos.distanceTo(me.pos) < 20 || uav || (game.match.left || 99) <= 4) dot(f.pos.x, f.pos.z, '#ff4a36', null);
+    } else {
       const age = game.time - f.pingAt;
       const s = seen.get(f);
       if (age < 1.4) dot(f.pos.x, f.pos.z, '#ff4a36', null, 1 - age / 1.6);
@@ -113,6 +116,22 @@ export function drawMinimap(dt) {
     x.beginPath();
     x.arc(me.pos.x, me.pos.z, sweep * 34, 0, 7);
     x.stroke();
+  }
+  for (const flag of game.match.flags || []) {
+    const r = 7 * (size / 190);
+    const dx = flag.x - me.pos.x, dz = flag.z - me.pos.z, d = Math.hypot(dx, dz), max = (h - 12) / z, k = d > max ? max / d : 1;
+    x.save();
+    x.translate(me.pos.x + dx * k, me.pos.z + dz * k);
+    x.scale(1 / z, 1 / z);
+    x.rotate(-me.yaw);
+    x.fillStyle = flag.owner < 0 ? '#e8e2d2' : flag.owner === me.team ? '#8fe36a' : '#ff6a52';
+    x.fillRect(-r, -r, r * 2, r * 2);
+    x.fillStyle = '#171c12';
+    x.font = `bold ${r * 1.7}px sans-serif`;
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillText(flag.id, 0, 1);
+    x.restore();
   }
   dot(me.pos.x, me.pos.z, '#fff3c4', me.yaw);
 }

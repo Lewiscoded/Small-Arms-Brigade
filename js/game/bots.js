@@ -7,6 +7,7 @@ import { canSee } from '../world/collision.js';
 import { findPath, nearestNode, nodes } from '../world/nav.js';
 import { isEnemy } from './combat.js';
 import { eyePos, weaponOf } from './fighter.js';
+import { modeGoal } from './modes.js';
 import { grenadesNear } from './projectiles.js';
 import { useStreak } from './streaks.js';
 
@@ -27,7 +28,7 @@ export const BOT_NAMES = [
 /** Sight range and the distance each gun likes to fight at. */
 const COMFORT = { ar: 16, smg: 8, shotgun: 5, lmg: 18, sniper: 32, pistol: 10 };
 
-const newBrain = () => ({
+export const newBrain = () => ({
   target: null, seenFor: 0, lastSeen: null, lastSeenAt: -99, scanAt: 0, aimHead: false,
   path: null, at: 0, repathAt: 0, stuck: 0, spot: new V3(), strafe: 1, strafeAt: 0, errX: 0, errY: 0, errAt: 0, goalErrX: 0, goalErrY: 0,
   burst: 0, streakAt: 0, crouchUntil: 0, scanYaw: 0,
@@ -72,6 +73,8 @@ function look(f, brain) {
 }
 
 function chooseGoal(f, brain) {
+  const objective = modeGoal(f);
+  if (objective) return objective;
   if (brain.lastSeen && game.time - brain.lastSeenAt < 6) {
     const p = brain.lastSeen;
     brain.lastSeen = null;

@@ -1,33 +1,76 @@
 /**
- * Menus: main, loadout, custom game, settings, how to play, pause and results.
+ * Menus: main, play online, vs bots, the custom game lobby, loadout, settings, how to play, pause and results.
  */
 import { $, emit, escapeHtml, on } from '../core/util.js';
 import { game, levelInfo, persist, rankName, save } from '../core/state.js';
 import { GUN_COLORS, PRIMARIES, WEAPONS } from '../game/weapons.js';
-import { MODES, TEAMS, endMatch, startMatch } from '../game/match.js';
+import { MODES, TEAMS, capacity, endMatch, startMatch } from '../game/match.js';
 import { SKILLS } from '../game/bots.js';
 import { applyQuality } from '../render/renderer.js';
 import { showModel, watchNext } from '../render/view.js';
 import { setVolume, uiClick, uiHover, unlockAudio } from '../audio/sfx.js';
+import {
+  backToLobby, findMatch, hostRoom, inviteLink, isHost, joinRoom, leaveRoom, matchEnded, net, online, pickTeam, sendLoadout, setRoom, startRoom, stopLooking,
+} from '../net/net.js';
 import { freeMouse, lockMouse } from './input.js';
-import { boardHtml } from './hud.js';
+import { boardHtml, chatLine } from './hud.js';
 
-const custom = { mode: 'tdm', skill: 1, size: 6, limit: 75, minutes: 10 };
 let page = 'main',
-  last = null; // options for "Play again"
+  last = null, // options for "Play again" offline
+  message = { text: '', bad: false }, // what the matchmaker is up to
+  typed = ''; // half-written room code
+
+const modeButtons = (action) => `<nav class="modes">${Object.entries(MODES).map(([id, m]) => `<button class="big" data-do="${action}" data-arg="${id}">${m.name}<small>${m.blurb}</small></button>`).join('')}</nav>`;
+const back = (to = 'main', text = 'Back') => `<button data-go="${to}" class="back">${text}</button>`;
+const home = () => (game.match ? 'pause' : online() ? 'lobby' : 'main');
+const note = () => `<p class="note ${message.bad ? 'bad' : ''}" role="status">${escapeHtml(message.text)}</p>`;
 
 const PAGES = {
   main: () => `
     <nav>
-      <button class="big" data-do="quick" data-arg="tdm">Team Deathmatch<small>6v6, first to 75</small></button>
-      <button class="big" data-do="quick" data-arg="ffa">Free-for-All<small>8 soldiers, first to 20</small></button>
-      <button data-go="custom">Custom game</button>
+      <button class="big" data-go="online">Play online<small>Find a match, or join a friend</small></button>
+      <button class="big" data-go="lobby">Custom game<small>Your rules, with friends or bots</small></button>
+      <button data-go="solo">Play vs bots</button>
       <button data-go="loadout">Loadout</button>
       <button data-do="watch">Watch the bots</button>
       <button data-go="help">How to play</button>
       <button data-go="settings">Settings</button>
     </nav>
     <p class="touch">You'll need a keyboard and mouse to play. On a phone or tablet, try Watch the bots.</p>`,
+
+  online: () => `<h2>Play online</h2>
+    <p>Jump into a public match. Bots hold the empty spots until more players show up.</p>
+    ${modeButtons('find')}
+    ${note()}
+    <h3>Got a code?</h3>
+    <div class="join"><input id="code" maxlength="4" placeholder="ABCD" value="${typed}" aria-label="Room code" autocomplete="off" spellcheck="false"><button data-do="join">Join</button></div>
+    ${back()}`,
+
+  solo: () => `<h2>Play vs bots</h2><p>No connection needed. You still earn XP.</p>${modeButtons('quick')}${back()}`,
+
+  lobby: () => {
+    const r = net.room, host = isHost(), m = MODES[r.mode];
+    const row = (label, name, options) =>
+      host
+        ? `<div class="row"><span>${label}</span><div class="seg">${options.map(([v, text]) => `<button data-do="opt" data-arg="${name}:${v}" class="${String(r[name]) === String(v) ? 'on' : ''}">${text}</button>`).join('')}</div></div>`
+        : `<div class="row"><span>${label}</span><b>${options.find(([v]) => String(v) === String(r[name]))?.[1] ?? escapeHtml(r[name])}</b></div>`;
+    const sizes = m.sizes.map((n) => [n, m.teams && !m.coop ? `${n}v${n}` : n]);
+    return `<h2>${online() ? 'Custom lobby' : 'Custom game'}</h2>
+      ${online() ? lobbyPanel() : `<p>Every gun is unlocked. Custom games don't earn XP.</p>`}
+      ${row('Mode', 'mode', Object.entries(MODES).map(([id, x]) => [id, x.name]))}
+      ${row(m.coop ? 'Squad size' : m.teams ? 'Teams' : 'Soldiers', 'size', sizes)}
+      ${m.limits.length ? row(`${m.unit[0].toUpperCase()}${m.unit.slice(1)} to win`, 'limit', m.limits.map((n) => [n, n])) : ''}
+      ${m.coop ? '' : row('Minutes', 'minutes', [[5, 5], [10, 10], [20, 20]])}
+      ${row('Fill with bots', 'bots', [[true, 'Yes'], [false, 'No']])}
+      ${r.bots ? row('Bot skill', 'skill', SKILLS.map((s, i) => [i, s.name])) : ''}
+      <div class="row"><span>Your gun</span><div class="seg">${PRIMARIES.map((id) => `<button data-do="gun" data-arg="${id}" class="${save.gun === id ? 'on' : ''}">${WEAPONS[id].name}</button>`).join('')}</div></div>
+      ${online() ? '' : note()}
+      <div class="pair">
+        ${host ? '<button class="big" data-do="startCustom">Start match</button>' : '<p class="note">Waiting for the host to start…</p>'}
+        ${online() ? '' : '<button class="big alt" data-do="invite">Invite friends</button>'}
+        ${online() ? '<button data-do="quit" class="back">Leave lobby</button>' : back()}
+      </div>`;
+  },
 
   loadout: () => {
     const { level } = levelInfo();
@@ -38,27 +81,14 @@ const PAGES = {
         const g = WEAPONS[id], locked = g.level > level;
         return `<button data-do="gun" data-arg="${id}" class="${save.gun === id ? 'on' : ''} ${locked ? 'locked' : ''}"><b>${g.name}</b><small>${locked ? `Unlocks at level ${g.level}` : g.kind}</small></button>`;
       }).join('')}</div>
-      <div class="about"><p>${w.blurb}${w.level > level ? ' <em>Custom games only until you unlock it.</em>' : ''}</p>
+      <div class="about"><p>${w.blurb}${w.level > level ? ' <em>Custom games only until you unlock it.</em>' : ''}${game.match ? ' <em>You\'ll have it next time you come back in.</em>' : ''}</p>
       <ul class="stats">${bar('Damage', (w.damage[0] * w.pellets) / 150 + 0.15)}${bar('Range', w.range[1] / 100 + 0.05)}${bar('Fire rate', w.rpm / 950)}${bar('Speed', (w.move - 0.8) / 0.3)}</ul></div>
       <h3>Plastic</h3>
       <div class="swatches">${Object.entries(GUN_COLORS).map(([id, c]) => {
         const locked = c.level > level;
         return `<button data-do="color" data-arg="${id}" ${locked ? 'disabled' : ''} class="${save.color === id ? 'on' : ''}" style="--c:#${(c.hex ?? TEAMS[0].color).toString(16).padStart(6, '0')}"><i></i><small>${locked ? `Level ${c.level}` : c.name}</small></button>`;
       }).join('')}</div>
-      <button data-go="main" class="back">Back</button>`;
-  },
-
-  custom: () => {
-    const row = (label, key, options) => `<div class="row"><span>${label}</span><div class="seg">${options.map(([v, text]) => `<button data-do="opt" data-arg="${key}:${v}" class="${String(custom[key]) === String(v) ? 'on' : ''}">${text}</button>`).join('')}</div></div>`;
-    const teams = MODES[custom.mode].teams;
-    return `<h2>Custom game</h2><p>Every gun is unlocked. Custom games don't earn XP.</p>
-      ${row('Mode', 'mode', Object.entries(MODES).map(([id, m]) => [id, m.name]))}
-      ${row('Bots', 'skill', SKILLS.map((s, i) => [i, s.name]))}
-      ${teams ? row('Team size', 'size', [[1, '1v1'], [2, '2v2'], [4, '4v4'], [6, '6v6']]) : row('Soldiers', 'size', [[4, '4'], [6, '6'], [8, '8'], [12, '12']])}
-      ${row('Kills to win', 'limit', MODES[custom.mode].limits.map((n) => [n, n]))}
-      ${row('Minutes', 'minutes', [[5, 5], [10, 10], [20, 20]])}
-      <div class="row"><span>Your gun</span><div class="seg">${PRIMARIES.map((id) => `<button data-do="gun" data-arg="${id}" class="${save.gun === id ? 'on' : ''}">${WEAPONS[id].name}</button>`).join('')}</div></div>
-      <div class="pair"><button class="big" data-do="custom">Start match</button><button data-go="main" class="back">Back</button></div>`;
+      ${back(home())}`;
   },
 
   settings: () => `<h2>Settings</h2>
@@ -67,7 +97,7 @@ const PAGES = {
     <label class="row"><span>Field of view</span><input id="set-fov" type="range" min="65" max="110" step="1" value="${save.fov}"><output>${save.fov}</output></label>
     <label class="row"><span>Volume</span><input id="set-volume" type="range" min="0" max="1" step="0.05" value="${save.volume}"><output>${save.volume}</output></label>
     <div class="row"><span>Graphics</span><div class="seg">${['high', 'low'].map((q) => `<button data-do="quality" data-arg="${q}" class="${save.quality === q ? 'on' : ''}">${q === 'high' ? 'High' : 'Low (faster)'}</button>`).join('')}</div></div>
-    <button data-go="${game.match ? 'pause' : 'main'}" class="back">Back</button>`,
+    ${back(home())}`,
 
   help: () => `<h2>How to play</h2>
     <dl class="keys">${[
@@ -75,33 +105,63 @@ const PAGES = {
       ['C', 'Crouch. Press while sprinting to slide'], ['Space', 'Jump, or climb a ledge you\'re facing'], ['R', 'Reload'],
       ['Q or wheel', 'Switch to your pistol and back'], ['G', 'Popper grenade'], ['V', 'Plastic knife'], ['3 4 5', 'Scorestreaks'], ['Tab', 'Scoreboard'], ['Esc', 'Pause'],
     ].map(([k, t]) => `<dt><kbd>${k}</kbd></dt><dd>${t}</dd>`).join('')}</dl>
+    <h3>Modes</h3>
+    <p><b>Domination:</b> stand by a flag to take it. Every flag you hold scores points. <b>Broken Toys:</b> survive waves with up to 3 friends. If you go down, you're back next wave. Spend points at the toy chest: <kbd>F</kbd> for a surprise gun, <kbd>E</kbd> for ammo.</p>
     <h3>Scorestreaks</h3>
     <p>Earn score without getting snapped. <b>300:</b> drive an RC car bomb into someone. <b>400:</b> a paper plane shows enemies on your minimap. <b>550:</b> giant marbles rain where you're aiming.</p>
-    <button data-go="${game.match ? 'pause' : 'main'}" class="back">Back</button>`,
+    ${back(home())}`,
 
-  pause: () => `<h2>Paused</h2>
-    <nav><button class="big" data-do="resume">Resume</button><button data-go="settings">Settings</button><button data-go="help">How to play</button><button data-do="quit">Leave match</button></nav>`,
+  pause: () => `<h2>${online() ? 'Menu' : 'Paused'}</h2>
+    ${online() ? `<p>The match keeps going while you're here.${net.isPublic ? '' : ` Room code: <b>${escapeHtml(net.code)}</b>`}</p>` : ''}
+    <nav><button class="big" data-do="resume">Back to the fight</button><button data-go="loadout">Loadout</button><button data-go="settings">Settings</button><button data-go="help">How to play</button><button data-do="quit">Leave match</button></nav>`,
 
   results: () => {
     const r = game.match.over, xp = r.xp;
     const level = levelInfo();
+    const next = !online()
+      ? '<button class="big" data-do="again">Play again</button>'
+      : net.isPublic
+        ? '<p class="note">Next match in <b id="nextIn">…</b></p>'
+        : isHost()
+          ? '<button class="big" data-do="toLobby">Back to lobby</button>'
+          : '<p class="note">Waiting for the host…</p>';
     return `<h1 class="${r.won === false ? 'lost' : ''}">${escapeHtml(r.title)}</h1><p>${escapeHtml(r.line)}</p>
       ${xp ? `<div class="xp"><ul>${xp.map(([t, n]) => `<li>${t}<b>+${n}</b></li>`).join('')}</ul>
         <div class="bar" style="--v:${level.into / level.need}"><i></i></div><p>Level ${level.level}, ${rankName(level.level)}. ${level.need - level.into} XP to go.</p>
         ${r.unlocks.length ? `<p class="new">New: ${r.unlocks.join(', ')}</p>` : ''}</div>` : ''}
       <div class="boards">${boardHtml()}</div>
-      <div class="pair"><button class="big" data-do="again">Play again</button><button data-do="quit">Main menu</button></div>`;
+      <div class="pair">${next}<button data-do="quit">${online() ? 'Leave' : 'Main menu'}</button></div>`;
   },
 };
 
+/** Who's in the room, and how to get more people in. */
+function lobbyPanel() {
+  const m = MODES[net.room.mode], sides = m.teams && !m.coop;
+  const person = (r) => `<li><b class="lvl">${r.level | 0}</b><span>${escapeHtml(r.name)}${r.id === net.id ? ' (you)' : ''}</span><small>${r.host ? 'Host' : `${r.ping | 0} ms`}</small></li>`;
+  const mine = net.roster.find((r) => r.id === net.id)?.team ?? null;
+  const list = (title, team, css) => `<div class="side" style="--c:${css}"><h4>${title}</h4><ul>${net.roster.filter((r) => !sides || (r.team ?? null) === team).map(person).join('') || '<li class="none">Nobody yet</li>'}</ul>
+    ${sides && mine !== team ? `<button data-do="team" data-arg="${team ?? ''}">${team === null ? 'Either is fine' : `Join ${title}`}</button>` : ''}</div>`;
+  return `<div class="invite"><div><small>Room code</small><b class="code">${escapeHtml(net.code)}</b></div><button data-do="copy">Copy invite link</button></div>
+    <p>${net.roster.length} of ${capacity(net.room)} players. Every gun is unlocked, and custom games don't earn XP.</p>
+    <div class="sides">${sides ? list('Green', 0, TEAMS[0].css) + list('Tan', 1, TEAMS[1].css) + list('Any team', null, '#fff6df') : list('Players', null, '#fff6df')}</div>`;
+}
+
 function render() {
+  const keep = document.activeElement?.id, menu = $('menu'), top = menu.scrollTop;
   $('page').innerHTML = PAGES[page]();
-  $('menu').dataset.page = page;
+  menu.dataset.page = page;
+  menu.scrollTop = top;
+  if (keep === 'code') {
+    $('code')?.focus();
+    $('code')?.setSelectionRange(typed.length, typed.length);
+  }
   const { level, into, need } = levelInfo();
   $('rank').innerHTML = `<b>${level}</b><div><span>${escapeHtml(save.name)}</span><small>${rankName(level)}</small><i style="--v:${into / need}"></i></div>`;
   showModel(TEAMS[0].color);
 }
 function go(next) {
+  if (page === 'online' && next !== 'online') online() && !game.match && next === 'main' ? leaveRoom() : stopLooking();
+  if (next === 'main' || next === 'online') message = { text: '', bad: false };
   page = next;
   $('menu').scrollTop = 0;
   render();
@@ -121,21 +181,37 @@ function begin(opts) {
   setScreen('playing');
   if (!opts.spectate) lockMouse();
 }
+const botSkill = () => { const { level } = levelInfo(); return level < 3 ? 0 : level < 12 ? 1 : 2; };
 
 const ACTIONS = {
-  quick: (mode) => begin({ mode, skill: Math.min(2, levelInfo().level < 3 ? 0 : 1 + (levelInfo().level >= 12)), size: mode === 'tdm' ? 6 : 8, minutes: 10 }),
+  quick: (mode) => begin({ mode, skill: botSkill(), size: MODES[mode].size, minutes: 10 }),
   watch: () => begin({ mode: 'tdm', skill: 2, size: 6, minutes: 10, custom: true, spectate: true }),
-  custom: () => begin({ ...custom, custom: true }),
+  find: (mode) => findMatch(mode),
+  join: () => joinRoom(typed),
+  invite: () => hostRoom({}),
+  startCustom: () => (online() ? startRoom() : begin({ ...net.room, custom: true })),
+  toLobby: () => backToLobby(),
+  team: (t) => { pickTeam(t === '' ? null : Number(t)); render(); },
+  copy: async (_, button) => {
+    try {
+      await navigator.clipboard.writeText(inviteLink());
+      button.textContent = 'Copied!';
+    } catch {
+      button.textContent = inviteLink();
+    }
+  },
   again: () => begin(last),
   resume: () => { setScreen('playing'); if (!game.spectating) lockMouse(); },
-  quit: () => { endMatch(); setScreen('menu'); go('main'); },
-  gun: (id) => { save.gun = id; persist(); render(); },
-  color: (id) => { save.color = id; persist(); render(); },
+  quit: () => { leaveRoom(); endMatch(); setScreen('menu'); go('main'); },
+  gun: (id) => { save.gun = id; persist(); sendLoadout(); render(); },
+  color: (id) => { save.color = id; persist(); sendLoadout(); render(); },
   quality: (q) => { save.quality = q; persist(); applyQuality(); render(); },
   opt: (arg) => {
-    const [key, v] = arg.split(':');
-    custom[key] = key === 'mode' ? v : Number(v);
-    if (key === 'mode') Object.assign(custom, { size: v === 'tdm' ? 6 : 8, limit: MODES[v].limit });
+    const [name, v] = arg.split(':');
+    const changes = { [name]: name === 'mode' ? v : name === 'bots' ? v === 'true' : Number(v) };
+    if (name === 'mode') Object.assign(changes, { size: MODES[v].size, limit: MODES[v].limit });
+    if (online() && capacity({ ...net.room, ...changes }) < net.roster.length) return chatLine('Too many players in the room for that');
+    setRoom(changes);
     render();
   },
 };
@@ -146,10 +222,15 @@ $('menu').addEventListener('click', (e) => {
   unlockAudio();
   uiClick();
   if (b.dataset.go) go(b.dataset.go);
-  else ACTIONS[b.dataset.do]?.(b.dataset.arg);
+  else ACTIONS[b.dataset.do]?.(b.dataset.arg, b);
 });
 $('menu').addEventListener('pointerover', (e) => e.target.closest('button') && e.pointerType === 'mouse' && uiHover());
+$('menu').addEventListener('keydown', (e) => e.target.id === 'code' && e.key === 'Enter' && ACTIONS.join());
 $('menu').addEventListener('input', (e) => {
+  if (e.target.id === 'code') {
+    typed = e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '');
+    return;
+  }
   const key = e.target.id.replace('set-', '');
   if (!(key in save)) return;
   save[key] = key === 'name' ? e.target.value.trim() || 'Player' : Number(e.target.value);
@@ -172,18 +253,61 @@ on('lockLost', () => {
   go('pause');
 });
 
+/* ---------- online ---------- */
+on('netStatus', (m) => {
+  message = m;
+  if (game.screen === 'menu' && (page === 'online' || page === 'lobby')) render();
+});
+on('netStart', () => {
+  setScreen('playing');
+  lockMouse();
+});
+on('lobby', () => {
+  message = { text: '', bad: false };
+  if (net.phase !== 'lobby' || game.match) return;
+  if (game.screen !== 'menu') {
+    setScreen('menu');
+    freeMouse();
+  }
+  if (['lobby', 'online', 'main', 'pause', 'results'].includes(page)) {
+    page = 'lobby';
+    render();
+  }
+});
+on('kicked', (text) => {
+  freeMouse();
+  setScreen('menu');
+  go('online');
+  message = { text, bad: true };
+  render();
+});
+
 /** Called every frame: moves on to the results once the final moment has played out. */
 export function updateMenus() {
   const over = game.match?.over;
-  if (over && game.screen === 'playing' && game.time - over.at > 1.6) {
+  if (over && (game.screen === 'playing' || (online() && game.screen === 'paused')) && game.time - over.at > 1.6) {
     setScreen('results');
     freeMouse();
+    matchEnded();
     go('results');
   }
+  const el = $('nextIn');
+  if (el) el.textContent = net.nextAt ? Math.max(0, Math.ceil(net.nextAt - performance.now() / 1000)) : '…';
 }
 
 export function openMenu() {
   setScreen('menu');
   go('main');
-  emit('menuReady');
+  const code = location.hash.slice(1);
+  if (/^[a-z]{4}$/i.test(code)) {
+    // opened from an invite link
+    go('online');
+    typed = code.toUpperCase();
+    joinRoom(code);
+    render();
+  }
 }
+addEventListener('hashchange', () => {
+  const code = location.hash.slice(1);
+  if (/^[a-z]{4}$/i.test(code) && !online() && !game.match) openMenu();
+});

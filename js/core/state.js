@@ -8,6 +8,8 @@ export const game = {
   me: null, // the local player's fighter (null when spectating)
   spectating: false,
   match: null, // see game/match.js
+  net: 'off', // off | host | client
+  myId: 'me', // who owns the local player's soldier (their id in the room when online)
 };
 
 const KEY = 'small-arms-brigade';

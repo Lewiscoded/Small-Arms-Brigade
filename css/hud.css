@@ -99,3 +99,26 @@
 #spectate { left: 50%; bottom: 30px; transform: translateX(-50%); text-align: center; font-size: 22px; white-space: nowrap; }
 #spectate small { display: block; font-size: 17px; opacity: 0.85; }
 @media (max-width: 700px) { #top { left: auto; right: 12px; transform: none; } #top > b { min-width: 56px; font-size: 28px; } #feed { top: 96px; right: 12px; font-size: 15px; } #banner { top: 210px; font-size: 20px; } }
+
+/* Reloading: a ring that fills around the middle of the screen */
+#reloadRing { --v: 0; left: 50%; top: 50%; width: 74px; height: 74px; margin: -37px; border-radius: 50%; }
+#reloadRing::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--sticker) calc(var(--v) * 360deg), rgba(0, 0, 0, 0.45) 0); -webkit-mask: radial-gradient(circle, transparent 29px, #000 30px); mask: radial-gradient(circle, transparent 29px, #000 30px); }
+#reloadRing span { position: absolute; left: 50%; top: calc(100% + 6px); transform: translateX(-50%); font: 400 19px/1 var(--title); color: var(--sticker); }
+#ammo.reloading #mag { opacity: 0.35; }
+
+#flags { top: 86px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; }
+#flags i, .flagtag { display: grid; place-content: center; width: 38px; height: 38px; border-radius: 8px; font: 400 22px/1 var(--title); text-shadow: none; color: var(--ink); --f: #e8e2d2; }
+#flags i { background: linear-gradient(0deg, var(--f) calc(var(--v) * 100%), rgba(20, 25, 15, 0.75) 0); box-shadow: 0 0 0 3px var(--f); color: #fff; text-shadow: 0 1px 3px #000; }
+.flagtag { position: absolute; left: 0; top: 0; width: 32px; height: 32px; font-size: 19px; background: var(--f); opacity: 0.85; }
+#flags .ours, .flagtag.ours { --f: #79cf55; }
+#flags .theirs, .flagtag.theirs { --f: #ff7a5e; }
+.fought { animation: fought 0.5s infinite alternate; }
+@keyframes fought { to { opacity: 0.35; } }
+#hud:has(#flags:not(.hidden)) #banner { top: 144px; }
+
+#prompt { left: 50%; bottom: 22%; transform: translateX(-50%); padding: 8px 18px; border-radius: 10px; background: var(--glass); white-space: nowrap; font-weight: 600; font-size: 21px; }
+#prompt b { color: var(--sticker); margin-right: 14px; }
+#prompt b:last-child { margin: 0; }
+#prompt b.no { color: #ff8a76; }
+#clickin { inset: 0; display: grid; place-content: center; background: rgba(18, 24, 13, 0.45); cursor: pointer; }
+#clickin b { font: 400 clamp(30px, 5vw, 54px)/1 var(--title); color: var(--sticker); }

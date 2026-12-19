@@ -10,7 +10,9 @@ import { game } from '../core/state.js';
 import { weaponOf } from '../game/fighter.js';
 import { rc } from '../game/streaks.js';
 import { camera } from './renderer.js';
-import { gunGeometry, gunInfo, gunMaterial } from './guns.js';
+import { gunInfo, gunMaterial, gunPieces } from './guns.js';
+import { plastic } from './materials.js';
+import { reloadPose } from './reload.js';
 import { limb, soldierMaterial } from './soldiers.js';
 
 const SCALE = 0.3;
@@ -18,8 +20,21 @@ const rig = new THREE.Group();
 rig.scale.setScalar(SCALE);
 camera.add(rig);
 
-const gun = new THREE.Mesh();
-rig.add(gun);
+const gun = new THREE.Mesh(), // the parts of the gun that stay put
+  mag = new THREE.Mesh(),
+  slide = new THREE.Mesh(),
+  shell = new THREE.Group();
+rig.add(gun, mag, slide, shell);
+{
+  const tube = (color, r, h, y) => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 14), plastic(color));
+    m.position.y = y;
+    shell.add(m);
+  };
+  tube(0xd1261c, 0.022, 0.07, 0.015);
+  tube(0xe0a92c, 0.0235, 0.028, -0.034);
+  shell.rotation.x = Math.PI / 2;
+}
 const flash = new THREE.Mesh(new THREE.OctahedronGeometry(0.07, 0), new THREE.MeshBasicMaterial({ color: 0xffd27a }));
 flash.material.color.multiplyScalar(3);
 rig.add(flash);
@@ -44,8 +59,13 @@ export function updateViewmodel(f, dt, visible) {
   if (!w) return;
   const id = f.weapons[f.slot].id,
     info = gunInfo(id);
-  gun.geometry = gunGeometry(id);
-  gun.material = gunMaterial(f.gunColor, f.color);
+  const pieces = gunPieces(id);
+  gun.geometry = pieces.body;
+  if (pieces.mag) mag.geometry = pieces.mag;
+  if (pieces.slide) slide.geometry = pieces.slide;
+  gun.material = mag.material = slide.material = gunMaterial(f.gunColor, f.color);
+  mag.visible = !!pieces.mag;
+  slide.visible = !!pieces.slide;
   handR.material = handL.material = soldierMaterial(f.color);
 
   kick = lerp(kick, 0, damp(13, dt));
@@ -78,14 +98,32 @@ export function updateViewmodel(f, dt, visible) {
   rx += run * (f.tacOn ? 0.6 : -0.1);
   if (f.slide > 0) rz += 0.25;
 
+  // reloading: every moving part follows the keyframes in reload.js
+  const rest = LEFT_HAND[id];
+  handL.position.set(0, 0, rest);
+  mag.position.set(0, 0, 0);
+  mag.rotation.x = 0;
+  slide.position.z = id === 'pistol' ? Math.min(1, kick * 1.6) * 0.06 : 0;
+  shell.visible = false;
   if (f.reloading > 0) {
-    const t = 1 - f.reloading / w.reload,
-      down = Math.sin(Math.PI * clamp(t * 1.05, 0, 1));
-    rx += down * 0.35;
-    rz += down * 0.55;
-    y -= down * 0.1;
-    handL.position.y = -Math.max(0, Math.sin(t * Math.PI * 2)) * 0.35;
-  } else handL.position.y = 0;
+    const p = reloadPose(id, 1 - f.reloading / w.reload, rest);
+    x += p.gun.x;
+    y += p.gun.y;
+    z += p.gun.z;
+    rx += p.gun.rx;
+    ry += p.gun.ry;
+    rz += p.gun.rz;
+    handL.position.set(p.hand[0], p.hand[1], p.hand[2] + rest);
+    if (p.mag) {
+      mag.position.set(...p.mag.off);
+      mag.rotation.x = p.mag.tip;
+    }
+    slide.position.z = p.slide + p.pump * 0.14;
+    if (p.shell) {
+      shell.visible = true;
+      shell.position.set(...p.shell);
+    }
+  }
   if (f.swapping > 0) {
     y -= clamp(f.swapping / 0.4, 0, 1) * 0.45;
     rx -= clamp(f.swapping / 0.4, 0, 1) * 0.6;
@@ -100,7 +138,6 @@ export function updateViewmodel(f, dt, visible) {
 
   rig.position.set(x * SCALE, y * SCALE, z * SCALE);
   rig.rotation.set(rx, ry, rz);
-  handL.position.z = LEFT_HAND[id];
   flash.visible = flashT > 0;
   flash.position.set(0, 0.06, -info.muzzle - 0.04);
   flash.scale.set(1, 1, 2.2 + Math.random());

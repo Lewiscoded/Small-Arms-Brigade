@@ -4,12 +4,13 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Small Arms Brigade</title>
-    <meta name="claude:search" content="A first-person shooter starring plastic toy soldiers in a kid's bedroom from the 2000s. Play Team Deathmatch or Free-for-All against bots with five guns, level unlocks, a minimap and scorestreaks, or watch the bots fight. Glossy green and tan army men, warm afternoon light. Also called an army men FPS or toy soldier shooter." />
+    <meta name="claude:search" content="A first-person shooter starring plastic toy soldiers in a kid's bedroom from the 2000s. Play Team Deathmatch, Free-for-All, Domination or co-op waves online with friends or against bots, with five guns, level unlocks, a minimap and scorestreaks, or watch the bots fight. Glossy green and tan army men, warm afternoon light. Also called an army men FPS or toy soldier shooter." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Black+Ops+One&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="css/theme.css" />
     <link rel="stylesheet" href="css/menu.css" />
     <link rel="stylesheet" href="css/hud.css" />
+    <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
     <script type="importmap">
       {
         "imports": {
@@ -26,7 +27,11 @@
       <div id="tags"></div>
       <div id="mapbox"><canvas id="minimap" width="380" height="380"></canvas></div>
       <div id="top"><b id="scoreMine">0</b><div><span id="clock">10:00</span><small id="limit"></small></div><b id="scoreTheirs">0</b></div>
+      <div id="flags" class="hidden"></div>
       <div id="feed"></div>
+      <div id="reloadRing" class="hidden"><span>Reloading</span></div>
+      <div id="prompt" class="hidden"></div>
+      <div id="clickin" class="hidden"><b>Click to jump in</b></div>
       <div id="streaks"></div>
       <div id="cross"><i></i><i></i><i></i><i></i></div>
       <div id="hitmark"><i></i><i></i><i></i><i></i></div>

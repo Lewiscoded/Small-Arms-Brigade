@@ -9,6 +9,7 @@
  * x runs west (-42) to east (42), z runs north (-32) to south (32). A soldier is 1.8 tall.
  */
 import * as THREE from 'three';
+import { on } from '../../core/util.js';
 import { scene } from '../../render/renderer.js';
 import { PICTURES, rugTexture } from '../../render/textures.js';
 import { mat } from '../../render/materials.js';
@@ -29,6 +30,9 @@ export const bedroom = {
     { x: [-13, 12], z: [26.5, 30.5] }, // Green, south
     { x: [-14, 0], z: [-30.5, -25] }, // Tan, north
   ],
+  // Domination: under the bed, inside the brick fort, on the desk
+  flags: [{ id: 'A', x: -30.5, y: 0, z: -4.6 }, { id: 'B', x: -1.2, y: 0, z: 0 }, { id: 'C', x: 31.8, y: 10, z: 0.2 }],
+  chest: { x: 8, z: -25 }, // where you stand to use the toy chest
   // respawn spots, picked by how safe they are right now
   spawns: [
     [-38, 0, -12], [-21, 0, 6], [-30, 0, 10], [-38, 0, -26], [-24, 0, -30], [-12, 0, -28], [-3, 0, -29],
@@ -73,7 +77,8 @@ function shell() {
   }
 
   // window, north wall
-  picture(PICTURES.sky(), [8, 24, -Z + 0.15], [20, 22], [0, 0, 0], 1.5);
+  const sky = picture(PICTURES.sky(), [8, 24, -Z + 0.15], [20, 22], [0, 0, 0], 1.5);
+  on('night', (dark) => sky.material.color.set(dark ? 0x16264f : 0xffffff).multiplyScalar(dark ? 1 : 1.5));
   for (const [x, w] of [[-2.6, 1.2], [8, 0.7], [18.6, 1.2]]) box([x, 12.4, -Z + 0.5], [w, 23.4, 0.8], 0xffffff, trim);
   for (const y of [12.4, 23.6, 34.8]) box([8, y, -Z + 0.5], [22, 1, 0.8], 0xffffff, trim);
   box([8, 11.6, -Z + 1.2], [25, 0.8, 2.4], 0xffffff, trim);

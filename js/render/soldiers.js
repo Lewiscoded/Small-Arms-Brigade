@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { V3, clamp, damp, lerp, on, rand } from '../core/util.js';
 import { game } from '../core/state.js';
+import { WEAPONS } from '../game/weapons.js';
 import { plastic } from './materials.js';
 import { scene } from './renderer.js';
 import { gunGeometry, gunMaterial } from './guns.js';
@@ -45,9 +46,12 @@ const GEO = {
     block(0.32, 0.36, 0.16, 0, 0.36, 0.19, 0.05), limb([-0.15, 0.58, 0.2], [0.15, 0.58, 0.2], 0.055), // pack and bedroll
     block(0.045, 0.42, 0.27, -0.12, 0.36, -0.005, 0.015), block(0.045, 0.42, 0.27, 0.12, 0.36, -0.005, 0.015), // straps
     limb([0.23, 0.5, 0], [0.31, 0.25, -0.05], 0.08, 0.065), limb([0.31, 0.25, -0.05], [0.1, 0.34, -0.26], 0.065, 0.05), ball(0.062, 0.09, 0.35, -0.28),
-    limb([-0.23, 0.5, 0], [-0.25, 0.27, -0.24], 0.08, 0.065), limb([-0.25, 0.27, -0.24], [0.02, 0.36, -0.55], 0.065, 0.05), ball(0.062, 0.04, 0.37, -0.57),
     limb([0, 0.55, 0], [0, 0.68, -0.01], 0.065),
   ]),
+  // the left arm is its own piece, so it can reach for a new magazine. It hinges at the shoulder
+  armL: mergeGeometries([limb([0, 0, 0], [-0.02, -0.23, -0.24], 0.08, 0.065), limb([-0.02, -0.23, -0.24], [0.25, -0.14, -0.55], 0.065, 0.05), ball(0.062, 0.27, -0.13, -0.57)]),
+  mag: block(0.05, 0.17, 0.08, 0.27, -0.2, -0.57, 0.015),
+  eyes: mergeGeometries([ball(0.026, 0.05, 0.1, -0.115), ball(0.026, -0.05, 0.1, -0.115)]),
   head: mergeGeometries([
     ball(0.125, 0, 0.1, 0, 1.15), block(0.12, 0.07, 0.07, 0, 0.02, -0.08, 0.03), block(0.035, 0.045, 0.04, 0, 0.09, -0.135, 0.015),
     block(0.17, 0.02, 0.03, 0, 0.135, -0.11, 0.008), // brow
@@ -60,7 +64,9 @@ const skins = {};
 export const soldierMaterial = (hex) => (skins[hex] ??= plastic(hex));
 
 /* ---------- building and posing ---------- */
-export function buildSoldier(color, gunId, gunColor) {
+const eyeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff4a1c).multiplyScalar(2.5) });
+
+export function buildSoldier(color, gunId, gunColor, broken = false) {
   const m = soldierMaterial(color);
   const root = new THREE.Group();
   const hips = new THREE.Group();
@@ -79,11 +85,23 @@ export function buildSoldier(color, gunId, gunColor) {
     shinR = part(GEO.shin, thighR, 0, -LEG, 0);
   const body = part(GEO.body, hips, 0, 0, 0);
   const head = part(GEO.head, body, 0, 0.64, 0);
+  const armL = part(GEO.armL, body, -0.23, 0.5, 0);
+  const mag = part(GEO.mag, armL, 0, 0, 0, gunMaterial('charcoal', color));
+  mag.visible = false;
   const gun = part(gunGeometry(gunId), body, 0.08, 0.37, -0.28, gunMaterial(gunColor, color));
-  return { root, hips, thighL, thighR, shinL, shinR, body, head, gun, gunId, color, gunColor, stride: 0, lean: 0, hipY: HIP };
+  if (broken) {
+    // chewed, half melted, and not happy about it
+    gun.visible = false;
+    part(GEO.eyes, head, 0, 0, 0, eyeMat);
+    head.rotation.z = rand(-0.5, 0.5);
+    body.rotation.z = rand(-0.18, 0.18);
+    if (Math.random() < 0.35) armL.visible = false;
+    root.scale.setScalar(rand(0.92, 1.08));
+  }
+  return { root, hips, thighL, thighR, shinL, shinR, body, armL, mag, head, gun, broken, gunId, color, gunColor, stride: 0, lean: 0, hipY: HIP };
 }
 
-/** pose: { crouch, slide, speed, stride, side, pitch, air, melee } */
+/** pose: { crouch, slide, speed, stride, pitch, air, melee, reload } where reload runs from 0 to 1, or is null */
 export function poseSoldier(s, pose, dt) {
   const k = damp(16, dt);
   const run = clamp(pose.speed / 5.5, 0, 1.25);
@@ -110,6 +128,19 @@ export function poseSoldier(s, pose, dt) {
   s.body.rotation.x = s.lean + pose.pitch * 0.8;
   s.body.rotation.y = pose.melee ? Math.sin(pose.melee * 12) * 0.9 : 0;
   s.head.rotation.x = -s.lean * 0.8 + pose.pitch * 0.2;
+
+  // reloading: tip the gun up, reach down to the belt, come back with a magazine and smack it in
+  const t = pose.reload ?? 0,
+    on = pose.reload == null ? 0 : Math.min(1, t * 8, (1 - t) * 8);
+  const reach = t < 0.2 ? t / 0.2 : t < 0.38 ? 1 : Math.max(0, 1 - (t - 0.38) / 0.17);
+  const smack = Math.max(0, 1 - Math.abs(t - 0.56) / 0.06) + Math.max(0, 1 - Math.abs(t - 0.84) / 0.06) * 0.6;
+  s.armL.rotation.x = -1.15 * reach * on + smack * 0.25 * on;
+  s.mag.visible = on > 0 && t > 0.3 && t < 0.56;
+  s.gun.rotation.x = (0.55 + smack * 0.2) * on;
+  s.gun.rotation.z = -0.7 * on;
+  s.gun.position.y = 0.37 + (0.08 + smack * 0.05) * on;
+  s.head.rotation.x -= 0.45 * on;
+  s.body.rotation.y += 0.28 * on;
 }
 
 /* ---------- soldiers in the match ---------- */
@@ -117,7 +148,7 @@ const visuals = new Map();
 
 on('spawn', (f) => {
   remove(f);
-  const s = buildSoldier(f.color, f.gun, f.gunColor);
+  const s = buildSoldier(f.color, f.gun, f.gunColor, f.broken);
   scene.add(s.root);
   visuals.set(f, s);
 });
@@ -135,6 +166,7 @@ on('kill', ({ target, from }) => {
   snapApart(s, target, from);
   remove(target);
 });
+on('gone', remove);
 on('clear', () => {
   for (const f of [...visuals.keys()]) remove(f);
   for (const d of debris) scene.remove(d.mesh);
@@ -157,8 +189,8 @@ export function updateSoldiers(dt, hidden) {
     poseSoldier(s, {
       crouch: f.crouched, slide: f.slide > 0, speed: Math.hypot(f.vel.x, f.vel.z), stride: f.stride,
       pitch: f.pitch, air: !f.grounded, melee: f.meleeing > 0 ? f.meleeing : 0,
+      reload: f.reloading > 0 ? 1 - f.reloading / WEAPONS[f.weapons[f.slot].id].reload : null,
     }, dt);
-    s.gun.rotation.x = f.reloading > 0 ? -0.5 : 0;
   }
   updateDebris(dt);
 }
@@ -170,7 +202,8 @@ const wq = new THREE.Quaternion(), wp = new V3(), ws = new V3();
 function snapApart(s, f, from) {
   s.root.updateMatrixWorld(true);
   const away = from ? f.pos.clone().sub(from).setY(0).normalize() : new V3();
-  for (const part of [s.thighL, s.thighR, s.shinL, s.shinR, s.body, s.head, s.gun]) {
+  for (const part of [s.thighL, s.thighR, s.shinL, s.shinR, s.body, s.armL, s.head, s.gun]) {
+    if (!part.visible) continue;
     const mesh = new THREE.Mesh(part.geometry, part.material);
     part.matrixWorld.decompose(wp, wq, ws);
     mesh.position.copy(wp);
@@ -184,7 +217,7 @@ function snapApart(s, f, from) {
       spin: new V3(rand(-8, 8), rand(-8, 8), rand(-8, 8)),
     });
   }
-  while (debris.length > 70) scene.remove(debris.shift().mesh);
+  while (debris.length > 90) scene.remove(debris.shift().mesh);
 }
 
 const turn = new THREE.Quaternion(), euler = new THREE.Euler();

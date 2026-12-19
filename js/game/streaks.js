@@ -2,7 +2,7 @@
  * Scorestreaks: RC Car Bomb, Paper Plane UAV and Marble Strike.
  */
 import * as THREE from 'three';
-import { V3, clamp, damp, emit, lerp } from '../core/util.js';
+import { V3, angleDiff, clamp, damp, emit, lerp } from '../core/util.js';
 import { game } from '../core/state.js';
 import { plastic, mat } from '../render/materials.js';
 import { scene } from '../render/renderer.js';
@@ -29,16 +29,25 @@ export function useStreak(f, id, target) {
       const hit = rayWorld(from, dir, 150);
       target = from.addScaledVector(dir, hit ? hit.t : 30);
     }
-    strikes.push({ owner: f, target: target.clone(), left: 14, wait: 1.1 });
   }
-  if (id === 'uav') {
-    uav.set(f.team, game.time + 25);
-    planes.push({ mesh: paperPlane(), until: game.time + 25, spin: Math.random() * 6 });
-  }
-  if (id === 'rc') startCar(f);
   f.streaks[id]--;
+  if (id === 'rc') startCar(f);
+  if (game.net === 'client') {
+    emit('askStreak', { id, target }); // the host calls it in
+    if (id === 'rc') emit('streakUsed', { f, id });
+    return true;
+  }
+  if (id === 'marbles') strikes.push({ owner: f, target: target.clone(), left: 14, wait: 1.1 });
+  applyStreak(f, id);
   emit('streakUsed', { f, id });
   return true;
+}
+
+/** The part of a streak that every player's game shows. */
+export function applyStreak(f, id) {
+  if (id !== 'uav') return;
+  uav.set(f.team, game.time + 25);
+  planes.push({ mesh: paperPlane(), until: game.time + 25, spin: Math.random() * 6 });
 }
 
 /* ---------- paper plane ---------- */
@@ -62,7 +71,7 @@ function paperPlane() {
 /* ---------- RC car ---------- */
 const CAR = { red: plastic(0xd1261c), dark: plastic(0x1b1c1f, { rough: 0.7 }), light: mat(0xffe9a0, { emissive: 0xffd45a, glow: 3 }) };
 
-function startCar(f) {
+function buildCar() {
   const mesh = new THREE.Group();
   const add = (geo, m, x, y, z, rx = 0, rz = 0) => {
     const part = new THREE.Mesh(geo, m);
@@ -81,6 +90,11 @@ function startCar(f) {
   }
   add(new THREE.CylinderGeometry(0.012, 0.012, 0.9), CAR.dark, -0.22, 0.8, 0.5);
   scene.add(mesh);
+  return mesh;
+}
+
+function startCar(f) {
+  const mesh = buildCar();
   const d = aimDir(f);
   // start in front of the soldier when there's room
   const ahead = new V3(f.pos.x - Math.sin(f.yaw) * 1.4, f.pos.y, f.pos.z - Math.cos(f.yaw) * 1.4);
@@ -115,8 +129,31 @@ function updateCar(dt) {
     const at = rc.pos.clone();
     at.y += 0.3;
     endCar();
+    emit('carBoom', { owner, point: at });
     explode(at, 6.5, 210, owner, 'RC car bomb');
   }
+}
+
+/* other players' cars, when online */
+const others = new Map(); // soldier id -> { mesh, to: [x, y, z, yaw] }
+export const carPose = () => rc && [rc.pos.x, rc.pos.y, rc.pos.z, rc.yaw].map((v) => Math.round(v * 100) / 100);
+export function setCars(list) {
+  const ids = new Set();
+  for (const [id, ...to] of list) {
+    if (id === game.me?.id) continue;
+    ids.add(id);
+    if (!others.has(id)) {
+      const mesh = buildCar();
+      mesh.position.set(to[0], to[1], to[2]);
+      others.set(id, { mesh });
+    }
+    others.get(id).to = to;
+  }
+  for (const [id, car] of others)
+    if (!ids.has(id)) {
+      scene.remove(car.mesh);
+      others.delete(id);
+    }
 }
 
 function endCar() {
@@ -127,6 +164,11 @@ function endCar() {
 /* ---------- every step ---------- */
 export function updateStreaks(dt) {
   if (rc) updateCar(dt);
+  for (const { mesh, to } of others.values()) {
+    const k = damp(14, dt);
+    mesh.position.lerp(new V3(to[0], to[1], to[2]), k);
+    mesh.rotation.y += angleDiff(to[3], mesh.rotation.y) * k;
+  }
   strikes = strikes.filter((s) => {
     s.wait -= dt;
     while (s.wait <= 0 && s.left > 0) {
@@ -150,6 +192,7 @@ export function updateStreaks(dt) {
 
 export function clearStreaks() {
   if (rc) endCar();
+  setCars([]);
   strikes = [];
   uav.clear();
   for (const p of planes) scene.remove(p.mesh);

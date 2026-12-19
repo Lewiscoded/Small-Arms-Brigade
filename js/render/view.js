@@ -13,19 +13,21 @@ import { buildSoldier, poseSoldier } from './soldiers.js';
 import { gunGeometry, gunMaterial } from './guns.js';
 
 const look = new V3(), want = new V3(), dir = new V3();
-let fov = 80, deathAt = new V3(), killer = null, watching = null;
+let fov = 80, deathAt = new V3(), killer = null, watching = null, diedAt = 0;
 
 on('kill', ({ target, by }) => {
   if (target === game.me) {
     deathAt.copy(target.pos);
     killer = by;
+    diedAt = game.time;
+    watching = null;
   }
   if (target === watching && by !== target) watching = by;
 });
 on('matchStart', () => (watching = null));
 export const watched = () => watching;
 export function watchNext() {
-  const alive = game.fighters.filter((f) => f.alive);
+  const alive = game.fighters.filter((f) => f.alive && !f.broken);
   watching = alive[(alive.indexOf(watching) + 1) % alive.length] || null;
 }
 
@@ -72,6 +74,15 @@ export function updateView(dt) {
       (me.slide > 0 ? 0.05 : 0) + (Math.random() - 0.5) * j
     );
     return me;
+  }
+  if (me && game.match.info.coop && game.time - diedAt > 3) {
+    // down until the next wave: watch a friend
+    if (!watching?.alive || watching.broken) watchNext();
+    if (watching) {
+      setFov(78, dt);
+      chase(watching.pos, watching.yaw - 0.12, watching.pitch * 0.5 - 0.16, 3.4, 1.75, dt, 7);
+      return null;
+    }
   }
   if (me) {
     // look at whoever got you

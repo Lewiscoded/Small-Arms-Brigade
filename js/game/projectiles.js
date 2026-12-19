@@ -14,7 +14,7 @@ const geo = { grenade: new THREE.IcosahedronGeometry(0.16, 1), marble: new THREE
 const grenadeMat = plastic(0x2f3a2a);
 const marbleMats = [0x2c8fe0, 0xe0472c, 0x37b35a, 0xf0b429, 0x8e4fd8].map((c) => mat(c, { rough: 0.06, env: 2, emissive: c, glow: 0.12 }));
 
-function launch(p) {
+function add(p) {
   p.mesh.castShadow = true;
   p.mesh.position.copy(p.pos);
   scene.add(p.mesh);
@@ -24,14 +24,24 @@ function launch(p) {
 export function throwGrenade(f) {
   const dir = aimDir(f);
   const vel = dir.multiplyScalar(19).add(new V3(f.vel.x * 0.5, 3.4, f.vel.z * 0.5));
-  launch({ owner: f, pos: eyePos(f), vel, radius: 0.16, fuse: 2.1, bounce: 0.42, mesh: new THREE.Mesh(geo.grenade, grenadeMat), weapon: 'Popper grenade', blast: [5.5, 150] });
+  launchGrenade(f, eyePos(f), vel);
+}
+
+export function launchGrenade(f, pos, vel) {
+  emit('launch', { kind: 'grenade', owner: f, pos, vel });
+  add({ owner: f, pos, vel, radius: 0.16, fuse: 2.1, bounce: 0.42, mesh: new THREE.Mesh(geo.grenade, grenadeMat), weapon: 'Popper grenade', blast: [5.5, 150] });
   emit('throw', f);
 }
 
 export function dropMarble(owner, target) {
   const pos = new V3(target.x + rand(-6, 6), 38 + rand(0, 4), target.z + rand(-6, 6));
-  const mesh = new THREE.Mesh(geo.marble, marbleMats[Math.floor(Math.random() * marbleMats.length)]);
-  launch({ owner, pos, vel: new V3(rand(-1, 1), -26, rand(-1, 1)), radius: 0.75, fuse: 6, impact: true, mesh, weapon: 'Marble strike', blast: [4.6, 170] });
+  launchMarble(owner, pos, new V3(rand(-1, 1), -26, rand(-1, 1)), Math.floor(Math.random() * marbleMats.length));
+}
+
+export function launchMarble(owner, pos, vel, look) {
+  emit('launch', { kind: 'marble', owner, pos, vel, look });
+  const mesh = new THREE.Mesh(geo.marble, marbleMats[look % marbleMats.length]);
+  add({ owner, pos, vel, radius: 0.75, fuse: 6, impact: true, mesh, weapon: 'Marble strike', blast: [4.6, 170] });
 }
 
 const dir = new V3();

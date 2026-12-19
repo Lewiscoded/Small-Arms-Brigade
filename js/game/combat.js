@@ -151,7 +151,8 @@ export function rayFighter(o, d, f, max) {
 }
 
 function melee(f) {
-  f.meleeing = 0.55;
+  const [reach, damage, name] = f.broken ? [2.1, 34, 'Broken toy'] : [2.6, 135, 'Plastic knife'];
+  f.meleeing = f.broken ? 1 : 0.55;
   f.reloading = 0;
   const dir = aimDir(f),
     from = eyePos(f);
@@ -160,14 +161,15 @@ function melee(f) {
     if (!t.alive || !isEnemy(f, t)) continue;
     const to = eyePos(t).sub(from);
     const d = to.length();
-    if (d < 2.6 && to.normalize().dot(dir) > 0.6 && canSee(from, eyePos(t))) hit = t;
+    if (d < reach && to.normalize().dot(dir) > 0.6 && canSee(from, eyePos(t))) hit = t;
   }
   emit('melee', { f, hit });
-  if (hit) hurt(hit, 135, f, { weapon: 'Plastic knife', from });
+  if (hit) hurt(hit, damage, f, { weapon: name, from });
 }
 
 export function explode(point, radius, damage, owner, weapon) {
   emit('boom', { point: point.clone(), radius });
+  if (game.net === 'client') return; // the host works out who got hurt
   const from = point.clone();
   from.y += 0.25;
   for (const t of game.fighters) {
@@ -182,7 +184,14 @@ export function explode(point, radius, damage, owner, weapon) {
 
 export function hurt(target, amount, by, info = {}) {
   if (!target.alive || game.match?.over) return;
-  if (game.time - target.spawnedAt < 1.2 && target !== by) return; // spawn protection
+  if (game.time - target.spawnedAt < (target.broken ? 0.4 : 1.2) && target !== by) return; // spawn protection
+  if (game.net === 'client') {
+    // show the hit right away, and let the host do the damage
+    if (by !== game.me) return;
+    emit('hurt', { target, by, amount, ...info, killed: false });
+    emit('askHit', { target, amount, ...info });
+    return;
+  }
   target.hp -= amount;
   target.hurtAt = game.time;
   if (by !== target) target.damagers.set(by, (target.damagers.get(by) || 0) + amount);
@@ -194,7 +203,7 @@ function kill(target, by, info) {
   target.alive = false;
   target.hp = 0;
   target.deaths++;
-  target.respawnAt = game.time + 3;
+  target.respawnAt = target.broken ? game.time + 1.5 : game.match.info.coop ? 1e9 : game.time + 3; // in co-op you're back next wave
   const enemy = by !== target;
   if (enemy) {
     by.kills++;
@@ -202,8 +211,8 @@ function kill(target, by, info) {
   }
   emit('kill', { target, by, ...info });
   if (enemy) {
-    const points = 100 + (info.head ? 25 : 0);
-    addScore(by, points, info.head ? 'Headshot' : 'Enemy snapped');
+    const points = (target.broken ? 50 : 100) + (info.head ? 25 : 0);
+    addScore(by, points, info.head ? 'Headshot' : target.broken ? 'Toy snapped' : 'Enemy snapped');
   }
   for (const [helper, dmg] of target.damagers)
     if (helper !== by && dmg >= 25) {
@@ -215,6 +224,7 @@ function kill(target, by, info) {
 
 export function addScore(f, points, label) {
   f.score += points;
+  f.cash += points; // for the toy chest
   const before = f.life;
   if (f.alive) f.life += points;
   emit('score', { f, points, label });

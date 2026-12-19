@@ -17,9 +17,14 @@ import { updateHud } from './ui/hud.js';
 import { readInput } from './ui/input.js';
 import { openMenu, updateMenus } from './ui/menu.js';
 import { footsteps } from './audio/sfx.js';
+import { updateFlags } from './render/flags.js';
+import { online, updateNet } from './net/net.js';
 
 function update(dt) {
-  if (game.screen === 'playing' && game.match) {
+  updateNet(dt);
+  // pausing doesn't stop an online match
+  const live = game.match && (game.screen === 'playing' || (online() && game.screen === 'paused'));
+  if (live) {
     readInput(dt);
     // the last moments of a match run in slow motion
     const speed = game.match.over ? 0.35 : 1;
@@ -27,12 +32,13 @@ function update(dt) {
     for (let i = 0; i < n; i++) stepMatch((dt * speed) / n);
     footsteps(game.fighters);
   }
-  const still = game.screen === 'paused' || game.screen === 'results' ? 0 : dt;
+  const still = !live && game.screen !== 'menu' ? 0 : dt;
   const self = updateView(dt);
   updateSoldiers(still, self);
   updateViewmodel(self, still, true);
   updateFx(still);
-  const hurt = game.screen === 'playing' ? updateHud(dt) : 0;
+  updateFlags();
+  const hurt = live ? updateHud(dt) : 0;
   updateMenus();
   return hurt;
 }
@@ -48,6 +54,21 @@ function frame(now) {
   renderFrame(hurt, game.me && !game.me.alive && game.screen === 'playing' ? 0.6 : 0);
 }
 
+/**
+ * Browsers pause hidden tabs. If you host a match and switch tabs it would freeze for everyone, so a small
+ * worker keeps time while the page is hidden. It skips the drawing.
+ */
+function keepTimeWhenHidden() {
+  const worker = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 33)'], { type: 'text/javascript' })));
+  worker.onmessage = () => {
+    if (!document.hidden || !online() || !running) return;
+    const now = performance.now();
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    if (dt > 0.001) update(dt);
+  };
+}
+
 async function boot() {
   // posters, blocks and labels are painted with this font
   await Promise.race([document.fonts.load('40px "Black Ops One"'), new Promise((r) => setTimeout(r, 2500))]).catch(() => {});
@@ -60,6 +81,7 @@ async function boot() {
   openMenu();
   $('loading').remove();
   requestAnimationFrame(frame);
+  try { keepTimeWhenHidden(); } catch { /* not allowed here */ }
 }
 
 // handy in the browser console, and used by the automated tests

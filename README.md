@@ -2,15 +2,20 @@
 
 **[Play it here](https://lewiscoded.github.io/Small-Arms-Brigade/)** (keyboard and mouse)
 
-*Version 0.1, the first playable.* A toy soldier first-person shooter built with three.js. Green and Tan fight it out in a kid's bedroom, about 2003.
+*Version 0.2, now online.* A toy soldier first-person shooter built with three.js. Green and Tan fight it out in a kid's bedroom, about 2003.
 
 ## Play
-- **Team Deathmatch:** 6v6, first to 75.
-- **Free-for-All:** 8 soldiers, first to 20.
-- **Custom game:** pick the mode, bot skill (Recruit to Veteran), size, kill limit and time. Every gun is unlocked, and no XP is earned.
-- **Watch the bots:** spectate a full match. Works on phones too.
+- **Play online:** jump into a public match. Bots hold empty spots until players show up.
+- **Custom game:** your own rules, offline or with friends. **Invite friends** opens a lobby with a 4-letter code and a link to share. Every gun is unlocked, and no XP is earned.
+- **Play vs bots:** every mode, no connection needed.
+- **Watch the bots:** spectate a match. Works on phones too.
 
-Everyone else is a bot for now. Online multiplayer isn't in yet (see the roadmap).
+| Mode | Players | Goal |
+|---|---|---|
+| Team Deathmatch | Up to 6v6 | First to 75 kills |
+| Free-for-All | 8 (12 in custom) | First to 20 kills |
+| Domination | Up to 6v6 | Hold flags A, B and C. First to 150 |
+| Broken Toys | Up to 4, co-op | Survive waves at night. Spend points at the toy chest (F and E) |
 
 ## Controls
 | Key | Action |
@@ -57,21 +62,34 @@ js/game/
   streaks.js          The three scorestreaks
   bots.js             Bot AI and difficulty settings
   match.js            Modes, teams, spawns, winning, XP
+  modes.js            Rules for Domination and Broken Toys
+js/net/
+  net.js              Rooms, codes, public matches, taking over when the host leaves
+  sync.js             Every message: what the host sends, what players ask for
+  proxy.js            Smooth movement for soldiers on other computers
+  test-peer.js        Fake connection used by automated tests
 js/world/
   collision.js        Solid shapes, moving bodies, rays, climbing
   nav.js              Bot pathfinding, worked out from the map automatically
   builders.js         box(), can(), brick(), bookStairs(), ramp() and friends
   maps/bedroom.js     The map
-js/render/            renderer, materials, textures, soldiers, guns, viewmodel, fx, view (camera)
+js/render/            renderer, materials, textures, soldiers, guns, viewmodel, reload (animation keyframes), flags, fx, view (camera)
 js/ui/                input, hud, minimap, menu
 js/audio/sfx.js       Synthesized sound effects
 ```
 
-Players and bots are driven by the same `cmd` object (move, look, fire, ...), and gameplay announces everything through events (`emit('kill', ...)`). That's the groundwork for online play.
+## How online play works
+There's no game server. Browsers connect straight to each other (WebRTC, through [PeerJS](https://peerjs.com/)), the same way as Project Floppy Fists.
+
+- One player is the **host**. Their game runs the bots, health, score, spawns and explosions.
+- Everyone's own game moves their soldier and decides what their bullets hit, then tells the host. Positions go out 20 times a second and are played back 0.1 seconds late so they look smooth.
+- Gameplay code announces things with `emit('kill', ...)`. `net/sync.js` passes those events on, so most new features work online after adding one message there.
+- If the host leaves, the next player takes over and the match carries on.
+- Public matches use rooms with well-known names. You join the first one with space, or open it yourself.
+
+If you change the messages, bump `PREFIX` in `net.js` so old and new versions don't meet.
 
 ## Roadmap
-1. Online multiplayer
-2. Attachments and a killcam
-3. Domination
-4. Zombies-style waves at night
-5. More streaks, then more maps
+1. Attachments and a killcam
+2. More streaks
+3. More maps

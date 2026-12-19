@@ -9,6 +9,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { emit, on } from '../core/util.js';
 import { save } from '../core/state.js';
 
 export const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -29,7 +30,8 @@ scene.add(camera); // the first-person gun hangs off the camera
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
 
-scene.add(new THREE.HemisphereLight(0xfff0dc, 0x8a6a50, 0.65));
+const sky = new THREE.HemisphereLight(0xfff0dc, 0x8a6a50, 0.65);
+scene.add(sky);
 
 // sunlight through the window on the north wall
 export const sun = new THREE.DirectionalLight(0xffdca6, 3.4);
@@ -39,6 +41,21 @@ Object.assign(sun.shadow.camera, { left: -56, right: 56, top: 48, bottom: -48, n
 sun.shadow.bias = -0.0005;
 sun.shadow.normalBias = 0.06;
 scene.add(sun, sun.target);
+
+/** Lights out for Broken Toys: moonlight through the window, and whatever lamps are on. */
+export function setNight(dark) {
+  sun.color.set(dark ? 0x86a6ff : 0xffdca6);
+  sun.intensity = dark ? 1.5 : 3.4;
+  sky.color.set(dark ? 0x6f86c8 : 0xfff0dc);
+  sky.intensity = dark ? 0.5 : 0.65;
+  scene.fog.color.set(dark ? 0x141a30 : 0xcdb9a0);
+  scene.fog.near = dark ? 24 : 60;
+  scene.fog.far = dark ? 120 : 260;
+  renderer.toneMappingExposure = dark ? 0.62 : 1.05;
+  emit('night', dark);
+}
+on('matchStart', (m) => setNight(!!m.info.coop));
+on('clear', () => setNight(false));
 
 const GradeShader = {
   uniforms: { tDiffuse: { value: null }, hurt: { value: 0 }, gray: { value: 0 } },

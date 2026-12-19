@@ -5,6 +5,7 @@
  * play can send the same object over the network, so nothing in here cares where it came from.
  */
 import { V3, clamp, damp, dirFrom, emit, lerp } from '../core/util.js';
+import { game } from '../core/state.js';
 import { findLedge, isClear, moveBody } from '../world/collision.js';
 import { WEAPONS } from './weapons.js';
 import { updateWeapon } from './combat.js';
@@ -24,9 +25,14 @@ export const newCmd = () => ({
 });
 
 let nextId = 1;
-export function createFighter({ name, team, isBot, gun = 'ar', color, gunColor = 'team', skill = 1 }) {
+export function createFighter({ id = nextId, name, team, isBot, owner = null, gun = 'ar', color, gunColor = 'team', skill = 1, broken = false, maxHp = 100 }) {
+  nextId = Math.max(nextId, id) + 1;
   return {
-    id: nextId++, name, team, isBot, color, gun, gunColor, skill,
+    id, name, team, isBot: !!isBot, color, gun, gunColor, skill,
+    owner, // the player this soldier belongs to, or null for bots
+    remote: false, // moved by another computer: see net/proxy.js
+    broken, pace: 1, // a broken toy, and how fast it shambles
+    maxHp, cash: 0, spawns: 0, poses: [],
     pos: new V3(), vel: new V3(), radius: 0.4, height: STAND, grounded: true, landed: 0,
     yaw: 0, pitch: 0, recoilPitch: 0, recoilYaw: 0,
     eye: 1.62, viewY: 0, // eye height, and a smoothed height so stairs don't jolt
@@ -47,10 +53,11 @@ export function spawnFighter(f, at, yaw, time) {
   f.yaw = f.cmd.yaw = yaw;
   f.pitch = f.cmd.pitch = 0;
   Object.assign(f, {
-    alive: true, hp: 100, height: STAND, eye: 1.62, viewY: at.y, spawnedAt: time, hurtAt: -99, grounded: true,
+    alive: true, hp: f.maxHp, height: STAND, eye: 1.62, viewY: at.y, spawnedAt: time, hurtAt: -99, grounded: true,
     slot: 0, cool: 0, reloading: 0, swapping: 0.35, meleeing: 0, ads: 0, bloom: 0, slide: 0, mantle: null, crouched: false,
     sprinting: false, tacLeft: MOVE.tacTime, recoilPitch: 0, recoilYaw: 0, grenades: 1, life: 0,
   });
+  f.spawns++;
   f.damagers.clear();
   f.weapons = [f.gun, 'pistol'].map((id) => ({ id, ammo: WEAPONS[id].mag, reserve: WEAPONS[id].reserve }));
   emit('spawn', f);
@@ -93,7 +100,7 @@ export function stepFighter(f, dt, time) {
     f.tacLeft = f.tacOn ? f.tacLeft - dt : Math.min(MOVE.tacTime, f.tacLeft + dt * (f.sprinting ? 0.1 : 0.5));
 
     let speed = f.tacOn ? MOVE.tac : f.sprinting ? MOVE.sprint : f.crouched ? MOVE.crouch : lerp(MOVE.walk, MOVE.ads, f.ads);
-    speed *= gun.move;
+    speed *= gun.move * f.pace;
 
     if (sliding) {
       const s = MOVE.slide * (0.45 + 0.55 * (f.slide / MOVE.slideTime));
@@ -128,9 +135,14 @@ export function stepFighter(f, dt, time) {
   f.eye = lerp(f.eye, f.slide > 0 ? 0.8 : f.crouched ? 1.02 : 1.62, damp(14, dt));
   f.viewY = Math.abs(f.pos.y - f.viewY) > 1.5 || !f.grounded ? f.pos.y : lerp(f.viewY, f.pos.y, damp(18, dt));
 
-  if (time - f.hurtAt > 4 && f.hp < 100) f.hp = Math.min(100, f.hp + 45 * dt); // health comes back
+  if (game.net !== 'client') regen(f, dt, time);
   updateWeapon(f, dt, time);
   c.firePressed = c.crouchPressed = c.reload = c.swap = c.grenade = c.melee = false;
+}
+
+/** Health comes back after a few quiet seconds. Not for broken toys. */
+export function regen(f, dt, time) {
+  if (!f.broken && time - f.hurtAt > 4 && f.hp < f.maxHp) f.hp = Math.min(f.maxHp, f.hp + 45 * dt);
 }
 
 function stepMantle(f, dt) {
