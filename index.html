@@ -55,6 +55,17 @@
       <main id="page"></main>
     </div>
 
-    <script type="module" src="js/main.js"></script>
+    <script>
+      // If anything stops the game from starting, say so instead of loading forever
+      function showLoadError(reason) {
+        const box = document.getElementById('loading');
+        if (box) box.innerHTML = '<b>That didn\'t load</b><span>' + reason + '</span>';
+      }
+      const NO_3D = 'This game needs 3D graphics (WebGL 2). Try a recent Chrome, Edge, Firefox or Safari, and turn on graphics acceleration in the browser\'s settings.';
+      const has3D = !!document.createElement('canvas').getContext('webgl2');
+      if (!has3D) showLoadError(NO_3D);
+      addEventListener('error', () => showLoadError(has3D ? 'Something went wrong while starting. Check your connection and reload the page.' : NO_3D));
+    </script>
+    <script type="module" src="js/main.js" onerror="showLoadError('Couldn\'t download the game. Check your connection and reload the page.')"></script>
   </body>
 </html>

@@ -66,5 +66,5 @@ async function boot() {
 window.SAB = { game, update, renderFrame, stop: () => (running = false) };
 boot().catch((err) => {
   console.error(err);
-  $('loading').innerHTML = '<b>That didn\'t load</b><span>This game needs WebGL 2. Try a recent version of Chrome, Edge or Firefox with hardware acceleration on.</span>';
+  window.showLoadError('Something went wrong while starting. Reload the page to try again.');
 });
