@@ -6,6 +6,7 @@
  * CUES lists when each click and clack plays, so sound and movement always line up.
  */
 import { clamp } from '../core/util.js';
+import { WEAPONS } from '../game/weapons.js';
 
 /** Smoothly follow [time, value] points. */
 function key(t, points) {
@@ -30,14 +31,25 @@ const SPOTS = {
   sniper: { mag: [0, -0.09, -0.16], bolt: [0.04, 0.07, 0.02] },
   pistol: { mag: [0, -0.13, 0.03], bolt: [0, 0.07, 0.02] },
   shotgun: { mag: [0, -0.02, -0.12], bolt: [0, 0.0, -0.46] },
+  burst: { mag: [0, -0.16, -0.2], bolt: [0.03, 0.08, -0.05] },
+  dmr: { mag: [0, -0.1, -0.15], bolt: [0.04, 0.07, 0.02] },
+  foam: { mag: [0, -0.12, -0.2], bolt: [-0.06, 0.12, -0.02] },
+  dbl: { mag: [0, 0.05, -0.2], bolt: [0, 0.0, -0.37] },
+  rocket: { mag: [0, 0.07, -0.8], bolt: [0, -0.05, -0.32] },
+  cork: { mag: [0, -0.02, -0.14], bolt: [0, 0.06, -0.4] },
+  crossbow: { mag: [0, 0.1, -0.42], bolt: [0, 0.08, -0.5] },
+  soaker: { mag: [0, 0.135, -0.12], bolt: [0, -0.04, -0.42] },
+  revolver: { mag: [0, 0.05, -0.03], bolt: [0, 0.1, 0.07] },
+  slingshot: { mag: [0, 0.07, 0.05], bolt: [0, 0.07, 0.05] },
 };
-const SHELLS = 4;
+const shellCount = (id) => (id === 'shotgun' ? 4 : Math.min(4, WEAPONS[id].mag));
+const byShell = (id) => id === 'shotgun' || !!WEAPONS[id]?.shells;
 
 export const CUES = {
   mag: [[0.17, 'out'], [0.56, 'in'], [0.76, 'pull'], [0.84, 'snap']],
-  shotgun: [...Array.from({ length: SHELLS }, (_, i) => [0.2 + i * 0.155, 'shell']), [0.8, 'pull'], [0.87, 'snap']],
 };
-export const cuesFor = (id) => CUES[id === 'shotgun' ? 'shotgun' : 'mag'];
+const shellCues = (n) => [...Array.from({ length: n }, (_, i) => [0.2 + (i * 0.62) / n, 'shell']), [0.8, 'pull'], [0.87, 'snap']];
+export const cuesFor = (id) => (byShell(id) ? shellCues(shellCount(id)) : CUES.mag);
 
 /**
  * Returns offsets in the gun's own space:
@@ -46,15 +58,16 @@ export const cuesFor = (id) => CUES[id === 'shotgun' ? 'shotgun' : 'mag'];
  */
 export function reloadPose(id, t, rest) {
   t = clamp(t, 0, 1);
-  const spot = SPOTS[id];
+  const spot = SPOTS[id] ?? SPOTS.ar;
   const hold = key(t, [[0, 0], [0.1, 1], [0.88, 1], [1, 0]]); // how far into the reload stance
   const at = (p) => [p[0], p[1], p[2] - rest]; // turn a spot on the gun into a hand offset
   const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
   const home = [0, 0, 0];
 
-  if (id === 'shotgun') {
+  if (byShell(id)) {
+    const SHELLS = shellCount(id), per = 0.62 / SHELLS;
     const gun = { x: -0.13 * hold, y: 0.13 * hold, z: 0.03 * hold, rx: 0.42 * hold, ry: 0.35 * hold, rz: -0.95 * hold };
-    const load = (t - 0.12) / 0.155; // counts through the shells
+    const load = (t - 0.12) / per; // counts through the shells
     let hand = mix(home, at([0, -0.4, 0.05]), hold), shell = null;
     if (load >= 0 && load < SHELLS) {
       const k = load % 1;
@@ -73,7 +86,7 @@ export function reloadPose(id, t, rest) {
     return { gun, hand, mag: null, slide: 0, pump, shell };
   }
 
-  const big = id === 'lmg' ? 1.2 : 1, small = id === 'pistol';
+  const big = id === 'lmg' || id === 'rocket' ? 1.2 : 1, small = !!WEAPONS[id]?.secondary;
   const gun = {
     x: -0.15 * hold, y: (small ? 0.16 : 0.15) * hold, z: (small ? -0.06 : 0.02) * hold,
     rx: (small ? 0.5 : 0.34) * hold, ry: 0.42 * hold, rz: key(t, [[0, 0], [0.12, 1], [0.6, 1], [0.7, -0.35], [0.88, -0.2], [1, 0]]) * -0.8 * big,

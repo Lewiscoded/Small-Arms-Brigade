@@ -7,6 +7,8 @@
 import * as THREE from 'three';
 import { colliders, footprintDistance, ROOM } from '../world/collision.js';
 import { getTexture } from './textures.js';
+import { on } from '../core/util.js';
+import { envStrength } from './renderer.js';
 
 const shade = {
   shadeTex: { value: null },
@@ -14,9 +16,22 @@ const shade = {
   shadeSize: { value: new THREE.Vector3(ROOM.x * 2, 24, ROOM.z * 2) },
 };
 
+/** How much light soaks through thin plastic. Dimmed at night with the rest of the bounce light. */
+const glowThrough = { value: 1 };
+on('envChanged', () => (glowThrough.value = envStrength()));
+
 function addShade(material) {
   material.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, shade);
+    Object.assign(s.uniforms, shade, { glowThrough });
+    if (material.userData.sss) {
+      // soft plastic: light bleeds through the edges and the shadowed side, tinted by the plastic itself
+      s.fragmentShader = s.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `{ float rim = pow(1. - saturate(dot(normal, geometryViewDir)), 2.2);
+          outgoingLight += diffuseColor.rgb * diffuseColor.rgb * (rim * .42 + .07) * ${material.userData.sss.toFixed(2)} * glowThrough * shadeV; }
+        #include <opaque_fragment>`
+      ).replace('#include <common>', '#include <common>\nuniform float glowThrough;');
+    }
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vShadePos; varying vec3 vShadeN;')
       .replace(
@@ -46,15 +61,23 @@ function addShade(material) {
 
 /** Standard material that takes part in the room shading. */
 export function mat(color, o = {}) {
-  const m = new THREE.MeshStandardMaterial({
+  const base = {
     color,
     roughness: o.rough ?? 0.7,
     metalness: o.metal ?? 0,
     emissive: o.emissive ?? 0,
     emissiveIntensity: o.glow ?? 1,
-    envMapIntensity: o.env ?? 0.75,
+    envMapIntensity: o.env ?? 1,
     vertexColors: !!o.vertexColors,
-  });
+  };
+  // a clear coat is a second, shinier layer on top: varnish on wood, the sheen on molded plastic
+  const m = o.coat ? new THREE.MeshPhysicalMaterial({ ...base, clearcoat: o.coat, clearcoatRoughness: o.coatRough ?? 0.2 }) : new THREE.MeshStandardMaterial(base);
+  if (o.scuff) {
+    m.roughnessMap = scuffs();
+    m.bumpMap = moldGrain();
+    m.bumpScale = o.scuff;
+  }
+  if (o.sss) m.userData.sss = o.sss;
   if (o.map) m.map = o.map;
   if (o.tex) {
     m.map = getTexture(o.tex);
@@ -64,8 +87,65 @@ export function mat(color, o = {}) {
   return addShade(m);
 }
 
-/** Glossy army-man plastic. */
-export const plastic = (color, o = {}) => mat(color, { rough: 0.34, env: 1, ...o });
+/** Molded army-man plastic: waxy, a little see-through at the edges, scuffed from the toy box. */
+export const plastic = (color, o = {}) => mat(color, { rough: 0.5, env: 0.85, coat: 0.3, coatRough: 0.4, scuff: 0.35, sss: 1, ...o });
+
+/* Small tiling textures for plastic, painted once. */
+const tex = {};
+function tiling(name, size, draw) {
+  if (tex[name]) return tex[name];
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const x = c.getContext('2d');
+  draw(x, size);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 4;
+  return (tex[name] = t);
+}
+let seed = 3;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+/** Roughness: mostly even, with handling marks and fine scratches that catch the light differently. */
+const scuffs = () =>
+  tiling('scuffs', 256, (x, n) => {
+    const im = x.createImageData(n, n);
+    for (let i = 0; i < im.data.length; i += 4) {
+      const v = 200 + (rnd() - 0.5) * 30;
+      im.data[i] = im.data[i + 1] = im.data[i + 2] = v;
+      im.data[i + 3] = 255;
+    }
+    x.putImageData(im, 0, 0);
+    for (let i = 0; i < 14; i++) {
+      // greasy thumbprints: shinier patches
+      const g = x.createRadialGradient(rnd() * n, rnd() * n, 0, rnd() * n, rnd() * n, 20 + rnd() * 40);
+      g.addColorStop(0, 'rgba(120,120,120,.35)');
+      g.addColorStop(1, 'rgba(120,120,120,0)');
+      x.fillStyle = g;
+      x.fillRect(0, 0, n, n);
+    }
+    for (let i = 0; i < 70; i++) {
+      x.strokeStyle = `rgba(255,255,255,${0.15 + rnd() * 0.35})`;
+      x.lineWidth = 0.5 + rnd();
+      const px = rnd() * n, py = rnd() * n, a = rnd() * Math.PI, l = 6 + rnd() * 30;
+      x.beginPath();
+      x.moveTo(px, py);
+      x.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l);
+      x.stroke();
+    }
+  });
+/** Bumps: the faint orange-peel texture of injection molding. */
+const moldGrain = () =>
+  tiling('mold', 128, (x, n) => {
+    const im = x.createImageData(n, n);
+    for (let i = 0; i < im.data.length; i += 4) {
+      const v = 128 + (rnd() - 0.5) * 60;
+      im.data[i] = im.data[i + 1] = im.data[i + 2] = v;
+      im.data[i + 3] = 255;
+    }
+    x.putImageData(im, 0, 0);
+    x.filter = 'blur(1px)';
+    x.drawImage(x.canvas, 0, 0);
+  });
 
 export function bakeShade() {
   const nx = 42, ny = 12, nz = 32, cell = 2;

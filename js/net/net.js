@@ -9,13 +9,13 @@
  */
 import { clamp, emit } from '../core/util.js';
 import { game, levelInfo, save } from '../core/state.js';
-import { MODES, capacity, endMatch, joinMatch, myGun, playerLeft, startMatch } from '../game/match.js';
+import { MODES, capacity, endMatch, joinMatch, myGun, myKit, playerLeft, startMatch } from '../game/match.js';
 import { newBrain } from '../game/bots.js';
-import { GUN_COLORS, WEAPONS } from '../game/weapons.js';
+import { GUN_COLORS, WEAPONS, cleanKit } from '../game/weapons.js';
 import { fighterList, fighterOf, fromHost, fromPlayer, loadMatch, matchState, syncTick, wire } from './sync.js';
 import { TestPeer } from './test-peer.js';
 
-const PREFIX = 'sab3-'; // bump this when messages change, so old and new versions never meet
+const PREFIX = 'sab4-'; // bump this when messages change, so old and new versions never meet
 const PUBLIC_ROOMS = 6;
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 
@@ -42,7 +42,7 @@ export const inviteLink = () => `${location.href.split('#')[0]}#${net.code}`;
 const now = () => performance.now() / 1000;
 const status = (text, bad = false) => emit('netStatus', { text, bad });
 const roomId = (code) => PREFIX + code.toLowerCase();
-const me = () => ({ id: net.id, name: save.name, level: levelInfo().level, team: null, gun: save.gun, color: save.color, ping: 0 });
+const me = () => ({ id: net.id, name: save.name, level: levelInfo().level, team: null, gun: save.gun, side: save.side, melee: save.melee, equip: save.equip, color: save.color, ping: 0 });
 
 function newPeer(id) {
   const P = window.TEST_PEER ? TestPeer : window.Peer;
@@ -132,7 +132,7 @@ function hostRead(conn, m) {
   if (m.t === 'loadout' && entry) {
     readLoadout(entry, m);
     const f = game.match && fighterOf(id);
-    if (f) Object.assign(f, { gun: entry.gun, gunColor: entry.color }); // used at the next respawn
+    if (f) Object.assign(f, { gun: entry.gun, gunColor: entry.color, ...cleanKit(entry) }); // used at the next respawn
     return;
   }
   if (m.t === 'bye') return dropPlayer(id);
@@ -142,6 +142,7 @@ function hostRead(conn, m) {
 function readLoadout(entry, m) {
   entry.gun = PRIMARY(m.gun) && !(net.isPublic && WEAPONS[m.gun].level > entry.level) ? m.gun : 'ar'; // no locked guns in public matches
   entry.color = Object.hasOwn(GUN_COLORS, m.color) ? m.color : 'team';
+  Object.assign(entry, cleanKit(m, net.isPublic ? entry.level : 99));
 }
 const PRIMARY = (id) => Object.hasOwn(WEAPONS, id) && !WEAPONS[id].secondary;
 
@@ -159,7 +160,7 @@ function playerJoins(conn, m) {
   if (net.phase === 'match' && game.match && !game.match.over) {
     let f = fighterOf(id); // still here after the host changed
     if (!f) {
-      f = joinMatch({ owner: id, name: entry.name, team: entry.team, gun: entry.gun, gunColor: entry.color });
+      f = joinMatch({ owner: id, name: entry.name, team: entry.team, gun: entry.gun, ...cleanKit(entry), gunColor: entry.color });
       if (!f) {
         net.roster = net.roster.filter((r) => r !== entry);
         conns.delete(id);
@@ -213,11 +214,12 @@ export function startRoom() {
   const players = net.roster.map((r) => ({
     owner: r.id, name: r.name, team: r.team, gunColor: r.color,
     gun: r.id === net.id ? myGun(custom) : r.gun,
+    ...(r.id === net.id ? myKit(custom) : cleanKit(r)),
   }));
   startMatch({ ...net.room, custom, players });
   sendAll({ t: 'start', ...roomInfo(), match: matchState() });
   // soldiers spawned before the message went out, so send those now
-  for (const f of game.fighters) if (f.alive) sendAll({ t: 'spawn', f: f.id, at: f.pos.toArray(), yaw: f.yaw, gun: f.gun, color: f.gunColor, n: f.spawns, maxHp: f.maxHp });
+  for (const f of game.fighters) if (f.alive) sendAll({ t: 'spawn', f: f.id, at: f.pos.toArray(), yaw: f.yaw, gun: f.gun, kit: [f.side, f.melee, f.equip], color: f.gunColor, n: f.spawns, maxHp: f.maxHp });
   emit('netStart');
 }
 
@@ -364,8 +366,9 @@ function clientRead(m) {
 /** Tell the host about a new gun or color. */
 export function sendLoadout() {
   const mine = net.roster.find((r) => r.id === net.id);
-  if (mine) Object.assign(mine, { gun: save.gun, color: save.color });
-  if (game.net === 'client') write(hostConn, { t: 'loadout', gun: save.gun, color: save.color });
+  const kit = { side: save.side, melee: save.melee, equip: save.equip };
+  if (mine) Object.assign(mine, { gun: save.gun, color: save.color, ...kit });
+  if (game.net === 'client') write(hostConn, { t: 'loadout', gun: save.gun, color: save.color, ...kit });
 }
 export function pickTeam(team) {
   const mine = net.roster.find((r) => r.id === net.id);

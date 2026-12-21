@@ -3,14 +3,14 @@
  */
 import { V3, angleDiff, clamp, damp, lerp, on, pick, rand } from '../core/util.js';
 import { game } from '../core/state.js';
-import { canSee } from '../world/collision.js';
+import { GRAVITY, canSee } from '../world/collision.js';
 import { findPath, nearestNode, nodes } from '../world/nav.js';
 import { isEnemy } from './combat.js';
 import { eyePos, weaponOf } from './fighter.js';
 import { modeGoal } from './modes.js';
 import { nearestCrate } from './pickups.js';
 import { WEAPONS } from './weapons.js';
-import { grenadesNear } from './projectiles.js';
+import { grenadesNear, smokeBlocks } from './projectiles.js';
 import { useStreak } from './streaks.js';
 
 /** react: seconds before shooting back, error: aim wobble in radians, turn: how fast they swing around */
@@ -28,7 +28,7 @@ export const BOT_NAMES = [
 ];
 
 /** Sight range and the distance each gun likes to fight at. */
-const COMFORT = { ar: 16, smg: 8, shotgun: 5, lmg: 18, sniper: 32, pistol: 10 };
+const COMFORT = { ar: 16, smg: 8, shotgun: 5, lmg: 18, sniper: 32, pistol: 10, burst: 16, dmr: 24, foam: 12, dbl: 4, rocket: 16, cork: 14, crossbow: 26, soaker: 6, revolver: 11, slingshot: 13 };
 
 export const newBrain = () => ({
   target: null, seenFor: 0, lastSeen: null, lastSeenAt: -99, scanAt: 0, aimHead: false,
@@ -61,7 +61,7 @@ function look(f, brain) {
     const known = t === brain.target || game.time - t.pingAt < 0.6;
     if (off > (known ? 1.9 : 1.05) && d > 3.5) continue;
     b.set(t.pos.x, t.pos.y + t.height * 0.85, t.pos.z);
-    if (!canSee(a, b)) continue;
+    if (!canSee(a, b) || smokeBlocks(a, b)) continue;
     best = t;
     bd = d;
   }
@@ -151,8 +151,15 @@ export function thinkBot(f, dt) {
     const ty = t.pos.y + t.height * (brain.aimHead ? 0.9 : 0.62) - (f.pos.y + f.eye);
     yaw = Math.atan2(-(t.pos.x - f.pos.x), -(t.pos.z - f.pos.z)) + brain.errX;
     pitch = Math.atan2(ty, Math.hypot(t.pos.x - f.pos.x, t.pos.z - f.pos.z)) + brain.errY - f.recoilPitch * 0.7;
+    if (gun.proj) {
+      // things that fly: lead a moving target and aim over the drop
+      const flight = dist / gun.proj.speed;
+      yaw = Math.atan2(-(t.pos.x + t.vel.x * flight - f.pos.x), -(t.pos.z + t.vel.z * flight - f.pos.z)) + brain.errX;
+      pitch += Math.atan2(0.5 * GRAVITY * gun.proj.drop * flight * flight, dist);
+      if (gun.proj.blast && t.pos.y <= f.pos.y + 1) pitch -= Math.atan2(0.9, dist); // rockets at the feet
+    }
 
-    c.ads = dist > 7 && gun.kind !== 'Shotgun';
+    c.ads = dist > 7 && gun.pellets === 1 && !gun.stream;
     const off = Math.abs(angleDiff(yaw, f.yaw));
     const close = Math.atan2(0.5, dist) + 0.02;
     if (brain.seenFor > skill.react && off < close && (!c.ads || f.ads > 0.8 || dist < 12)) {
@@ -198,7 +205,8 @@ export function thinkBot(f, dt) {
     }
   }
   // a dry gun in a fight: pull the pistol. Back to the main gun when it's quiet
-  if (f.slot === 0 && ammo.ammo === 0 && t && f.weapons[1].ammo > 0 && f.swapping <= 0) c.swap = true;
+  const tooClose = t && WEAPONS[f.weapons[0].id].proj?.blast && f.pos.distanceTo(t.pos) < 5.5; // don't rocket your own feet
+  if (f.slot === 0 && (ammo.ammo === 0 || tooClose) && t && f.weapons[1].ammo > 0 && f.swapping <= 0) c.swap = true;
   else if (f.slot === 1 && !t && f.swapping <= 0 && f.weapons[0].ammo + f.weapons[0].reserve > 0) c.swap = true;
 
   if (t) {

@@ -16,7 +16,7 @@ import { addBrokenToys, setupMode, stepMode, thinkBrokenToy } from './modes.js';
 import { clearProjectiles, updateProjectiles } from './projectiles.js';
 import { updatePickups } from './pickups.js';
 import { clearStreaks, rc, updateStreaks } from './streaks.js';
-import { GUN_COLORS, PRIMARIES, WEAPONS } from './weapons.js';
+import { GUN_COLORS, MELEE, PRIMARIES, WEAPONS, cleanKit } from './weapons.js';
 import { stepProxy } from '../net/proxy.js';
 
 /** size is per side in team modes, and the total in Free-for-All and Broken Toys. */
@@ -41,6 +41,7 @@ export const capacity = (o) => (MODES[o.mode].teams && !MODES[o.mode].coop ? o.s
 
 /** The gun you bring: locked guns only work in custom games. */
 export const myGun = (custom) => (custom || WEAPONS[save.gun].level <= levelInfo().level ? save.gun : 'ar');
+export const myKit = (custom) => cleanKit(save, custom ? 99 : levelInfo().level);
 
 /* ---------- starting ---------- */
 
@@ -51,7 +52,7 @@ export const myGun = (custom) => (custom || WEAPONS[save.gun].level <= levelInfo
 export function startMatch(opts) {
   endMatch();
   const mode = MODES[opts.mode];
-  const players = opts.players ?? (opts.spectate ? [] : [{ owner: game.myId, name: save.name, team: null, gun: myGun(opts.custom), gunColor: save.color }]);
+  const players = opts.players ?? (opts.spectate ? [] : [{ owner: game.myId, name: save.name, team: null, gun: myGun(opts.custom), ...myKit(opts.custom), gunColor: save.color }]);
   game.match = {
     mode: opts.mode, info: mode, skill: opts.skill, size: opts.size, minutes: opts.minutes, bots: opts.bots !== false, custom: !!opts.custom,
     limit: opts.limit ?? mode.limit,
@@ -85,6 +86,7 @@ function addSoldier(p) {
     name: p ? p.name : pick(BOT_NAMES.filter((n) => !used.has(n))),
     team, isBot: !p, owner: p ? p.owner : null, skill: m.skill,
     gun: p ? p.gun : pick([...PRIMARIES, 'ar', 'smg']),
+    ...(p ? cleanKit(p) : { side: pick(['pistol', 'pistol', 'revolver', 'slingshot']), melee: pick(Object.keys(MELEE)), equip: 'grenade' }),
     color: mode.teams ? TEAMS[team].color : FFA_COLORS.find((c) => !colors.has(c)) ?? pick(FFA_COLORS),
     gunColor: p ? p.gunColor : Math.random() < 0.3 ? pick(Object.keys(GUN_COLORS)) : 'team',
   });
@@ -169,6 +171,7 @@ export function respawn(f, opening = false) {
   }
   if (f === game.me) {
     f.gun = myGun(m.custom); // changed your loadout? it's ready when you come back
+    Object.assign(f, myKit(m.custom));
     f.gunColor = save.color;
   }
   spawnFighter(f, spot, Math.atan2(spot.x, spot.z), game.time); // face the middle of the room

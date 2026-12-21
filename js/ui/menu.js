@@ -3,10 +3,10 @@
  */
 import { $, emit, escapeHtml, on } from '../core/util.js';
 import { game, levelInfo, persist, rankName, save } from '../core/state.js';
-import { GUN_COLORS, PRIMARIES, WEAPONS } from '../game/weapons.js';
+import { EQUIPMENT, GUN_COLORS, MELEE, PRIMARIES, SECONDARIES, WEAPONS } from '../game/weapons.js';
 import { MODES, TEAMS, capacity, endMatch, startMatch } from '../game/match.js';
 import { SKILLS } from '../game/bots.js';
-import { applyQuality } from '../render/renderer.js';
+import { QUALITY, applyQuality } from '../render/renderer.js';
 import { showModel, watchNext } from '../render/view.js';
 import { setVolume, uiClick, uiHover, unlockAudio } from '../audio/sfx.js';
 import {
@@ -24,6 +24,15 @@ const modeButtons = (action) => `<nav class="modes">${Object.entries(MODES).map(
 const back = (to = 'main', text = 'Back') => `<button data-go="${to}" class="back">${text}</button>`;
 const home = () => (game.match ? 'pause' : online() ? 'lobby' : 'main');
 const note = () => `<p class="note ${message.bad ? 'bad' : ''}" role="status">${escapeHtml(message.text)}</p>`;
+
+/** One row of the loadout: sidearm, melee or equipment. */
+function kitRow(title, key, table, level) {
+  const pick = table[save[key]] ?? Object.values(table)[0];
+  return `<h3>${title}</h3><div class="guns kit">${Object.entries(table).map(([id, t]) => {
+    const locked = t.level > level;
+    return `<button data-do="kit" data-arg="${key}:${id}" class="${save[key] === id ? 'on' : ''} ${locked ? 'locked' : ''}"><b>${t.name}</b><small>${locked ? `Unlocks at level ${t.level}` : t.sub ?? 'Ready'}</small></button>`;
+  }).join('')}</div><p class="kit-about">${pick.blurb}${pick.level > level ? ' <em>Custom games only until you unlock it.</em>' : ''}</p>`;
+}
 
 const PAGES = {
   main: () => `
@@ -82,7 +91,10 @@ const PAGES = {
         return `<button data-do="gun" data-arg="${id}" class="${save.gun === id ? 'on' : ''} ${locked ? 'locked' : ''}"><b>${g.name}</b><small>${locked ? `Unlocks at level ${g.level}` : g.kind}</small></button>`;
       }).join('')}</div>
       <div class="about"><p>${w.blurb}${w.level > level ? ' <em>Custom games only until you unlock it.</em>' : ''}${game.match ? ' <em>You\'ll have it next time you come back in.</em>' : ''}</p>
-      <ul class="stats">${bar('Damage', (w.damage[0] * w.pellets) / 150 + 0.15)}${bar('Range', w.range[1] / 100 + 0.05)}${bar('Fire rate', w.rpm / 950)}${bar('Speed', (w.move - 0.8) / 0.3)}</ul></div>
+      <ul class="stats">${bar('Damage', (w.proj?.blast ? w.proj.blast[1] : w.damage[0] * w.pellets) / 150 + 0.15)}${bar('Range', w.range[1] / 100 + 0.05)}${bar('Fire rate', w.rpm / 950)}${bar('Speed', (w.move - 0.8) / 0.3)}</ul></div>
+      ${kitRow('Sidearm', 'side', Object.fromEntries(SECONDARIES.map((id) => [id, { ...WEAPONS[id], sub: WEAPONS[id].kind }])), level)}
+      ${kitRow('Melee', 'melee', MELEE, level)}
+      ${kitRow('Equipment', 'equip', EQUIPMENT, level)}
       <h3>Plastic</h3>
       <div class="swatches">${Object.entries(GUN_COLORS).map(([id, c]) => {
         const locked = c.level > level;
@@ -96,14 +108,17 @@ const PAGES = {
     <label class="row"><span>Mouse speed</span><input id="set-sens" type="range" min="0.2" max="3" step="0.05" value="${save.sens}"><output>${save.sens}</output></label>
     <label class="row"><span>Field of view</span><input id="set-fov" type="range" min="65" max="110" step="1" value="${save.fov}"><output>${save.fov}</output></label>
     <label class="row"><span>Volume</span><input id="set-volume" type="range" min="0" max="1" step="0.05" value="${save.volume}"><output>${save.volume}</output></label>
-    <div class="row"><span>Graphics</span><div class="seg">${['high', 'low'].map((q) => `<button data-do="quality" data-arg="${q}" class="${save.quality === q ? 'on' : ''}">${q === 'high' ? 'High' : 'Low (faster)'}</button>`).join('')}</div></div>
+    <div class="row"><span>Graphics</span><div class="seg">${Object.entries(QUALITY).map(([q, v]) => `<button data-do="quality" data-arg="${q}" class="${save.quality === q ? 'on' : ''}">${v.label}</button>`).join('')}</div></div>
+    <p class="hint">${{ low: 'Fastest. No post effects.', medium: 'Bloom, film grade and sunbeams.', high: 'Adds ambient occlusion and the close-up lens blur.', ultra: 'Everything at full resolution. For strong graphics cards.' }[save.quality] ?? ''}</p>
+    <div class="row"><span>Lens blur</span><div class="seg">${[true, false].map((v) => `<button data-do="toggle" data-arg="lens:${v}" class="${(save.lens !== false) === v ? 'on' : ''}">${v ? 'On' : 'Off'}</button>`).join('')}</div></div>
+    <div class="row"><span>Film grain</span><div class="seg">${[true, false].map((v) => `<button data-do="toggle" data-arg="grain:${v}" class="${(save.grain !== false) === v ? 'on' : ''}">${v ? 'On' : 'Off'}</button>`).join('')}</div></div>
     ${back(home())}`,
 
   help: () => `<h2>How to play</h2>
     <dl class="keys">${[
       ['W A S D', 'Move'], ['Mouse', 'Look. Left click fires, right click aims'], ['Shift', 'Sprint. Double tap for a tactical sprint'],
       ['C', 'Crouch. Press while sprinting to slide'], ['Space', 'Jump, or climb a ledge you\'re facing'], ['R', 'Reload'],
-      ['Q or wheel', 'Switch to your pistol and back'], ['G', 'Popper grenade'], ['V', 'Plastic knife'], ['Z', 'Dodge roll. You take less damage mid-roll'], ['X (hold)', 'Raise your lunchbox lid. Blocks shots from the front, and you can reload behind it'], ['3 4 5', 'Scorestreaks'], ['Tab', 'Scoreboard'], ['Esc', 'Pause'],
+      ['Q or wheel', 'Switch to your sidearm and back'], ['G', 'Your equipment: popper grenade, snap mine or powder bomb'], ['V', 'Your melee weapon'], ['Z', 'Dodge roll. You take less damage mid-roll'], ['X (hold)', 'Raise your lunchbox lid. Blocks shots from the front, and you can reload behind it'], ['3 4 5', 'Scorestreaks'], ['Tab', 'Scoreboard'], ['Esc', 'Pause'],
     ].map(([k, t]) => `<dt><kbd>${k}</kbd></dt><dd>${t}</dd>`).join('')}</dl>
     <h3>Modes</h3>
     <p><b>Domination:</b> stand by a flag to take it. Every flag you hold scores points. <b>Broken Toys:</b> survive waves with up to 3 friends. If you go down, you're back next wave. Spend points at the toy chest: <kbd>F</kbd> for a surprise gun, <kbd>E</kbd> for ammo.</p>
@@ -206,8 +221,10 @@ const ACTIONS = {
   resume: () => { setScreen('playing'); if (!game.spectating) lockMouse(); },
   quit: () => { leaveRoom(); endMatch(); setScreen('menu'); go('main'); },
   gun: (id) => { save.gun = id; persist(); sendLoadout(); render(); },
+  kit: (arg) => { const [k, id] = arg.split(':'); save[k] = id; persist(); sendLoadout(); render(); },
   color: (id) => { save.color = id; persist(); sendLoadout(); render(); },
   quality: (q) => { save.quality = q; persist(); applyQuality(); render(); },
+  toggle: (arg) => { const [k, v] = arg.split(':'); save[k] = v === 'true'; persist(); render(); },
   opt: (arg) => {
     const [name, v] = arg.split(':');
     const changes = { [name]: name === 'mode' ? v : name === 'bots' ? v === 'true' : Number(v) };

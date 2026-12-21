@@ -33,6 +33,7 @@ const TILES = {
   plain: (x, w, h) => grain(x, w, h, 244, 8),
   // floorboards, grain along u
   floor: (x, w, h) => {
+    // six boards per tile, each its own shade, with cathedral grain, the odd knot and a dark seam
     const rows = 6;
     for (let r = 0; r < rows; r++) {
       const y = (r * h) / rows,
@@ -53,7 +54,33 @@ const TILES = {
         x.bezierCurveTo(w * 0.3, yy + bend, w * 0.6, yy - bend, w, yy);
         x.stroke();
       }
-      x.fillStyle = 'rgba(40,18,6,.6)';
+      // cathedral arches and knots
+      for (let i = 0; i < 3; i++) {
+        const cx = rnd() * w, cy = y + rh / 2;
+        for (let k = 1; k < 9; k++) {
+          x.strokeStyle = `rgba(80,40,14,${0.05 + rnd() * 0.05})`;
+          x.lineWidth = 1;
+          x.beginPath();
+          x.ellipse(cx, cy, 30 + k * 18, rh * 0.06 * k, 0, 0, Math.PI * 2);
+          x.stroke();
+        }
+      }
+      if (rnd() < 0.5) {
+        const kx = rnd() * w, ky = y + rh * (0.3 + rnd() * 0.4);
+        const g = x.createRadialGradient(kx, ky, 0, kx, ky, 7);
+        g.addColorStop(0, 'rgba(60,28,8,.7)');
+        g.addColorStop(1, 'rgba(60,28,8,0)');
+        x.fillStyle = g;
+        x.fillRect(kx - 10, ky - 10, 20, 20);
+      }
+      const edge = x.createLinearGradient(0, y, 0, y + rh);
+      edge.addColorStop(0, 'rgba(40,18,6,.18)');
+      edge.addColorStop(0.08, 'rgba(40,18,6,0)');
+      edge.addColorStop(0.92, 'rgba(40,18,6,0)');
+      edge.addColorStop(1, 'rgba(40,18,6,.18)');
+      x.fillStyle = edge;
+      x.fillRect(0, y, w, rh);
+      x.fillStyle = 'rgba(30,14,4,.75)';
       x.fillRect(0, y, w, 2);
       x.fillRect(off, y, 2, rh);
     }
@@ -100,13 +127,38 @@ const TILES = {
     }
   },
   wall: (x, w, h) => {
-    grain(x, w, h, 240, 10);
+    // textured paint with a faint wallpaper stripe and a scatter of tiny stars
+    grain(x, w, h, 240, 12);
+    for (let i = 0; i < w; i += 64) {
+      x.fillStyle = 'rgba(255,255,255,.07)';
+      x.fillRect(i, 0, 22, h);
+      x.fillStyle = 'rgba(0,0,0,.025)';
+      x.fillRect(i + 22, 0, 2, h);
+    }
+    x.fillStyle = 'rgba(255,255,255,.22)';
+    for (let i = 0; i < 26; i++) {
+      const px = rnd() * w, py = rnd() * h, s = 3 + rnd() * 3;
+      x.beginPath();
+      for (let k = 0; k < 10; k++) {
+        const a = (k * Math.PI) / 5, r = k % 2 ? s * 0.45 : s;
+        x.lineTo(px + Math.cos(a) * r, py + Math.sin(a) * r);
+      }
+      x.fill();
+    }
+  },
+  // carpet fuzz, used as a bump map
+  fibers: (x, w, h) => {
+    grain(x, w, h, 128, 120);
+    x.globalAlpha = 0.5;
+    x.filter = 'blur(0.6px)';
+    x.drawImage(x.canvas, 0, 0);
   },
 };
 
 export function getTexture(name) {
   if (cache[name]) return cache[name];
-  const t = canvas(512, 512, TILES[name]);
+  const size = name === 'floor' || name === 'wall' ? 1024 : 512;
+  const t = canvas(size, size, TILES[name]);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return (cache[name] = t);
 }
@@ -183,6 +235,33 @@ export const rugTexture = () =>
   });
 
 export const PICTURES = {
+  calendar: () =>
+    canvas(256, 360, (x, w, h) => {
+      x.fillStyle = '#fbf7ec';
+      x.fillRect(0, 0, w, h);
+      x.fillStyle = '#2b6fd0';
+      x.fillRect(0, 0, w, 150);
+      // a race car on the picture half
+      x.fillStyle = '#9fd3f5';
+      x.fillRect(10, 10, w - 20, 130);
+      x.fillStyle = '#3f8f3a';
+      x.fillRect(10, 100, w - 20, 40);
+      x.fillStyle = '#d32a22';
+      x.beginPath();
+      x.roundRect(60, 78, 140, 30, 10);
+      x.fill();
+      x.fillStyle = '#222';
+      for (const cx of [90, 172]) { x.beginPath(); x.arc(cx, 110, 14, 0, 7); x.fill(); }
+      text(x, 'DECEMBER 2003', w / 2, 172, 22, '#d32a22');
+      x.fillStyle = '#333';
+      x.font = '14px Arial, sans-serif';
+      x.textAlign = 'center';
+      for (let d = 1; d <= 31; d++) {
+        const col = (d + 0) % 7, row = Math.floor((d + 0) / 7);
+        x.fillText(String(d), 22 + col * 35, 205 + row * 30);
+        if (d === 25) { x.strokeStyle = '#d32a22'; x.lineWidth = 3; x.beginPath(); x.arc(22 + col * 35, 200 + row * 30, 13, 0, 7); x.stroke(); }
+      }
+    }),
   // beige PC, running something important
   desktop: () =>
     canvas(512, 384, (x, w, h) => {

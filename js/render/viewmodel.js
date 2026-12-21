@@ -10,7 +10,10 @@ import { game } from '../core/state.js';
 import { weaponOf } from '../game/fighter.js';
 import { rc } from '../game/streaks.js';
 import { camera } from './renderer.js';
-import { gunInfo, gunMaterial, gunPieces } from './guns.js';
+import { bladeGeometry, gunInfo, gunMaterial, gunPieces } from './guns.js';
+import { MELEE, WEAPONS } from '../game/weapons.js';
+import { flashTex } from './fx.js';
+import { FX_LAYER } from './renderer.js';
 import { plastic } from './materials.js';
 import { reloadPose } from './reload.js';
 import { lidMat, limb, paneMat, soldierMaterial } from './soldiers.js';
@@ -35,8 +38,8 @@ rig.add(gun, mag, slide, shell);
   tube(0xe0a92c, 0.0235, 0.028, -0.034);
   shell.rotation.x = Math.PI / 2;
 }
-const flash = new THREE.Mesh(new THREE.OctahedronGeometry(0.07, 0), new THREE.MeshBasicMaterial({ color: 0xffd27a }));
-flash.material.color.multiplyScalar(3);
+const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: new THREE.Color(0xffd8a0).multiplyScalar(3), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+flash.layers.set(FX_LAYER);
 rig.add(flash);
 
 const fist = (x, y, z) => new THREE.SphereGeometry(0.052, 16, 12).scale(1, 0.9, 1.15).toNonIndexed().translate(x, y, z);
@@ -67,13 +70,20 @@ on('shot', ({ ends }) => {
   const me = game.me;
   if (me?.shieldUp && ends.some((e) => e.fighter === me)) lidHit = 1; // took one on the lid
 });
-const LEFT_HAND = { ar: -0.42, smg: -0.36, shotgun: -0.46, lmg: -0.4, sniper: -0.46, pistol: 0.0 };
+const LEFT_HAND = { ar: -0.42, smg: -0.36, shotgun: -0.46, lmg: -0.4, sniper: -0.46, pistol: 0.0, burst: -0.44, dmr: -0.5, foam: -0.4, dbl: -0.38, rocket: -0.32, cork: -0.4, crossbow: -0.36, soaker: -0.42, revolver: 0.0, slingshot: 0.0 };
+const KICK = { ar: 0.45, smg: 0.32, shotgun: 1.3, lmg: 0.5, sniper: 1.4, pistol: 0.6, burst: 0.4, dmr: 0.9, foam: 0.22, dbl: 1.4, rocket: 1.2, cork: 0.9, crossbow: 0.7, soaker: 0.05, revolver: 1.1, slingshot: 0.5 };
+
+// melee weapons come up in the left hand for the swing
+const blade = new THREE.Mesh();
+blade.visible = false;
+rig.add(blade);
 
 let kick = 0, flashT = 0, swayX = 0, swayY = 0, lastYaw = 0, lastPitch = 0, dip = 0;
 on('shot', ({ f, id }) => {
   if (f !== game.me) return;
-  kick = Math.min(1.4, kick + { ar: 0.45, smg: 0.32, shotgun: 1.3, lmg: 0.5, sniper: 1.4, pistol: 0.6 }[id]);
-  flashT = 0.045;
+  kick = Math.min(1.4, kick + (KICK[id] ?? 0.5));
+  const w = WEAPONS[id];
+  flashT = w.stream || (w.proj && w.proj.look !== 'rocket') ? 0 : 0.045;
 });
 on('land', (f) => { if (f === game.me) dip = 1; });
 
@@ -123,11 +133,11 @@ export function updateViewmodel(f, dt, visible) {
   if (f.slide > 0) rz += 0.25;
 
   // reloading: every moving part follows the keyframes in reload.js
-  const rest = LEFT_HAND[id];
+  const rest = LEFT_HAND[id] ?? -0.4;
   handL.position.set(0, 0, rest);
   mag.position.set(0, 0, 0);
   mag.rotation.x = 0;
-  slide.position.z = id === 'pistol' ? Math.min(1, kick * 1.6) * 0.06 : 0;
+  slide.position.z = id === 'pistol' ? Math.min(1, kick * 1.6) * 0.06 : id === 'soaker' ? -Math.min(1, kick * 8) * 0.05 : 0;
   shell.visible = false;
   if (f.reloading > 0) {
     const p = reloadPose(id, 1 - f.reloading / w.reload, rest);
@@ -152,7 +162,20 @@ export function updateViewmodel(f, dt, visible) {
     y -= clamp(f.swapping / 0.4, 0, 1) * 0.45;
     rx -= clamp(f.swapping / 0.4, 0, 1) * 0.6;
   }
-  if (f.meleeing > 0) {
+  blade.visible = f.meleeing > 0 && f.slash && !!MELEE[f.melee];
+  if (blade.visible) {
+    // the gun dips out of the way and the left hand slashes across
+    const m = MELEE[f.melee], k = 1 - clamp(f.meleeing / m.time, 0, 1);
+    const out = Math.sin(clamp(k / 0.85, 0, 1) * Math.PI);
+    y -= out * 0.22;
+    rx -= out * 0.35;
+    blade.geometry = bladeGeometry(f.melee);
+    blade.material = gun.material;
+    const swing = (k - 0.4) * 2.6; // right to left
+    blade.position.set(-0.05 - swing * 0.22 - x, -0.12 + out * 0.08 - y + out * 0.22, -0.32 - out * 0.22 - z);
+    blade.rotation.set(rx * -1 - 0.25 + out * 0.2, -0.4 + swing * 0.9, -0.6 + out * 0.3);
+    handL.position.set(blade.position.x + 0.02, blade.position.y - 0.02, blade.position.z + 0.1);
+  } else if (f.meleeing > 0) {
     const t = Math.sin(clamp(f.meleeing / 0.5, 0, 1) * Math.PI);
     z -= t * 0.3;
     x -= t * 0.16;
@@ -181,6 +204,6 @@ export function updateViewmodel(f, dt, visible) {
   rig.rotation.set(rx, ry, rz);
   flash.visible = flashT > 0;
   flash.position.set(0, 0.06, -info.muzzle - 0.04);
-  flash.scale.set(1, 1, 2.2 + Math.random());
-  flash.rotation.z = Math.random() * 3;
+  flash.scale.setScalar(0.32 + Math.random() * 0.14);
+  flash.material.rotation = Math.random() * 6.3;
 }

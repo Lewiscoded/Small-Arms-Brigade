@@ -3,7 +3,8 @@
  */
 import { $ } from './core/util.js';
 import { game } from './core/state.js';
-import { applyQuality, renderFrame } from './render/renderer.js';
+import { applyQuality, renderFrame, renderer, useRoomLight } from './render/renderer.js';
+import { updateAtmosphere } from './render/atmosphere.js';
 import { bakeShade } from './render/materials.js';
 import { bedroom } from './world/maps/bedroom.js';
 import { buildNav } from './world/nav.js';
@@ -38,6 +39,7 @@ function update(dt) {
   updateViewmodel(self, still, true);
   updateFx(still);
   updateFlags();
+  updateAtmosphere(dt, renderer.domElement.height);
   const hurt = live ? updateHud(dt) : 0;
   updateMenus();
   return hurt;
@@ -78,6 +80,7 @@ async function boot() {
   drawBaseMap();
   setMap(bedroom);
   applyQuality();
+  useRoomLight(true);
   openMenu();
   $('loading').remove();
   requestAnimationFrame(frame);

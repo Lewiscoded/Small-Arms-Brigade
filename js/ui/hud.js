@@ -262,7 +262,7 @@ export function updateHud(dt) {
   set('mag', slot.ammo);
   $('mag').classList.toggle('low', slot.ammo <= w.mag * 0.25);
   set('reserve', slot.reserve);
-  set('nades', `<kbd>G</kbd> Popper ${me.grenades ? '●' : '○'}`);
+  set('nades', `<kbd>G</kbd> ${{ grenade: 'Popper', mine: 'Snap mine', smoke: 'Powder' }[me.equip] ?? 'Popper'} ${me.grenades ? '●' : '○'}`);
   const reloading = alive && me.reloading > 0 && !rc;
   show('reloadRing', reloading);
   if (reloading) $('reloadRing').style.setProperty('--v', 1 - me.reloading / w.reload);

@@ -73,10 +73,21 @@ function hiss(freq, dur, vol, { type = 'lowpass', pos, delay = 0, q = 0.7 } = {}
 const GUN = {
   ar: [2600, 0.17, 0.5, 170], smg: [3400, 0.11, 0.38, 230], shotgun: [1700, 0.34, 0.85, 95],
   lmg: [2000, 0.2, 0.55, 125], sniper: [2900, 0.5, 0.9, 85], pistol: [3000, 0.13, 0.42, 210],
+  burst: [2800, 0.15, 0.45, 180], dmr: [2400, 0.36, 0.8, 110], dbl: [1500, 0.4, 0.95, 85], revolver: [2100, 0.32, 0.8, 120],
+};
+/** Guns that don't go bang. */
+const ODD = {
+  rocket: (o) => { hiss(900, 0.7, 0.8, { type: 'bandpass', q: 1, ...o }); tone(220, 900, 0.5, 0.25, { type: 'sawtooth', ...o }); hiss(4000, 0.05, 0.5, { type: 'highpass', ...o }); },
+  cork: (o) => { tone(900, 300, 0.08, 0.7, { type: 'sine', ...o }); hiss(2600, 0.06, 0.5, { type: 'bandpass', q: 3, ...o }); },
+  crossbow: (o) => { tone(190, 120, 0.25, 0.55, { type: 'triangle', ...o }); tone(380, 240, 0.18, 0.25, { type: 'triangle', ...o }); hiss(3000, 0.04, 0.35, { type: 'highpass', ...o }); },
+  foam: (o) => { hiss(1800, 0.07, 0.42, { type: 'bandpass', q: 1.5, ...o }); tone(480, 260, 0.05, 0.2, { type: 'square', ...o }); },
+  soaker: (o) => hiss(1300 + Math.random() * 400, 0.11, 0.28, { type: 'bandpass', q: 0.8, ...o }),
+  slingshot: (o) => { tone(260, 140, 0.14, 0.5, { type: 'triangle', ...o }); hiss(2200, 0.05, 0.4, { type: 'bandpass', q: 2, ...o }); },
 };
 on('shot', ({ f, id }) => {
   const pos = f === game.me ? null : f.pos;
-  const [freq, dur, vol, thump] = GUN[id];
+  if (ODD[id]) return ODD[id]({ pos });
+  const [freq, dur, vol, thump] = GUN[id] ?? GUN.ar;
   hiss(freq * (0.94 + Math.random() * 0.12), dur, vol, { pos });
   tone(thump * 1.6, thump * 0.4, dur * 0.8, vol * 0.8, { pos });
   hiss(5200, 0.025, vol * 0.4, { type: 'highpass', pos }); // plastic click
@@ -95,6 +106,13 @@ on('kill', ({ target }) => {
   hiss(3800, 0.04, 0.7, { type: 'bandpass', pos: target.pos, q: 3 });
   for (let i = 0; i < 4; i++) tone(700 + Math.random() * 900, 400, 0.04, 0.16, { type: 'square', pos: target.pos, delay: 0.25 + i * 0.09 });
 });
+on('projHit', ({ look, point, fighter }) => {
+  const o = { pos: point };
+  if (look === 'dart') tone(fighter ? 700 : 500, 300, 0.05, 0.3, { type: 'square', ...o });
+  else if (look === 'bolt' || look === 'pebble') { hiss(2400, 0.05, 0.6, { type: 'bandpass', q: 3, ...o }); tone(fighter ? 400 : 260, 160, 0.06, 0.4, { type: 'square', ...o }); }
+});
+on('smoke', ({ pos }) => hiss(700, 1.6, 0.8, { type: 'lowpass', pos }));
+on('mineSnap', () => {});
 on('boom', ({ point }) => {
   hiss(1100, 0.9, 1.3, { pos: point });
   tone(120, 32, 0.6, 1.1, { pos: point, type: 'sine' });

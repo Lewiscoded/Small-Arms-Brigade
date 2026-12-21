@@ -5,8 +5,8 @@ import { V3, angleDiff, clamp, damp, emit, lerp } from '../core/util.js';
 import { game } from '../core/state.js';
 import { canSee, rayWorld } from '../world/collision.js';
 import { DODGE, aimDir, eyePos, weaponOf } from './fighter.js';
-import { throwGrenade } from './projectiles.js';
-import { STREAKS, WEAPONS } from './weapons.js';
+import { fireProjectile, placeMine, throwGrenade, throwSmoke } from './projectiles.js';
+import { MELEE, STREAKS, WEAPONS } from './weapons.js';
 
 const DEG = Math.PI / 180;
 export const isEnemy = (a, b) => a !== b && a.team !== b.team;
@@ -29,13 +29,14 @@ export function updateWeapon(f, dt, time) {
 
   if (c.swap && f.meleeing <= 0) {
     if (f.reloading > 0) cancelReload(f);
+    f.burstLeft = 0;
     f.slot = 1 - f.slot;
     f.swapping = 0.4;
     f.ads = 0;
     emit('swap', f);
     return;
   }
-  const trigger = w.auto ? c.fire : f.semiBuffer > 0;
+  const trigger = w.auto ? c.fire : f.semiBuffer > 0 || f.burstLeft > 0;
   if (f.reloading > 0) {
     // cancel it: sprint, knife, throw, or pull the trigger with rounds still in the mag
     const shootBack = trigger && slot.ammo > 0 && !f.shieldUp && f.dodge <= 0;
@@ -58,8 +59,10 @@ export function updateWeapon(f, dt, time) {
   if (c.melee && f.meleeing <= 0 && f.swapping <= 0) melee(f);
   if (c.grenade && f.grenades > 0 && f.meleeing <= 0) {
     f.grenades--;
+    f.burstLeft = 0;
     f.meleeing = 0.45;
-    throwGrenade(f);
+    f.slash = false;
+    useEquipment(f);
   }
 
   const canAim = c.ads && !f.shieldUp && f.dodge <= 0 && f.reloading <= 0 && f.swapping <= 0 && f.meleeing <= 0 && !f.mantle && !f.sprinting;
@@ -67,6 +70,7 @@ export function updateWeapon(f, dt, time) {
 
   if (!trigger || f.shieldUp || f.dodge > 0 || f.cool > 0 || f.swapping > 0 || f.meleeing > 0 || f.sprintOut > 0 || f.mantle || f.sprinting) return;
   if (slot.ammo <= 0) {
+    f.burstLeft = 0;
     if (slot.reserve <= 0) {
       f.cool = 0.3;
       emit('dry', f);
@@ -77,6 +81,12 @@ export function updateWeapon(f, dt, time) {
   f.semiBuffer = 0;
   slot.ammo--;
   f.cool = 60 / w.rpm;
+  if (w.burst) {
+    // a burst: the rounds after the first go out on their own, faster
+    if (f.burstLeft <= 0) f.burstLeft = w.burst;
+    f.burstLeft--;
+    if (f.burstLeft > 0) f.cool = 60 / w.burstRpm;
+  }
   shoot(f, slot.id, w, time);
 }
 
@@ -85,7 +95,7 @@ export function updateWeapon(f, dt, time) {
  * the last bit, the bolt rack, keeps it), and the shotgun keeps every shell already loaded.
  */
 function feed(f, slot, w, t) {
-  const loaded = slot.id === 'shotgun' ? Math.floor(clamp((t - 0.12) / 0.62, 0, 1) * f.reloadNeed + 1e-6) : t >= 0.56 ? f.reloadNeed : 0;
+  const loaded = w.shells || slot.id === 'shotgun' ? Math.floor(clamp((t - 0.12) / 0.62, 0, 1) * f.reloadNeed + 1e-6) : t >= 0.56 ? f.reloadNeed : 0;
   const add = Math.min(loaded - f.reloadDone, slot.reserve);
   if (add > 0) {
     slot.ammo += add;
@@ -125,14 +135,25 @@ function shoot(f, id, w, time) {
   else spread *= f.crouched && f.slide <= 0 ? 0.7 : 1 + Math.hypot(f.vel.x, f.vel.z) * 0.06 * (1 - f.ads);
   f.bloom = Math.min(1.6, f.bloom + 0.22);
 
+  if (w.proj) {
+    // something you can see fly: projectiles.js takes it from here
+    const d = dir.clone();
+    const a = Math.random() * Math.PI * 2, r = Math.tan(spread * DEG) * Math.sqrt(Math.random());
+    d.addScaledVector(right, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).normalize();
+    kickBack(f, w, time);
+    emit('shot', { f, id, ends: [] });
+    return fireProjectile(f, id, from.addScaledVector(d, 0.45), d);
+  }
+  const reach = w.stream ? w.range[1] + 1.5 : 160; // water only goes so far
+
   const ends = [];
   const damage = new Map(); // add pellets up, so a shotgun blast counts as one hit
   for (let i = 0; i < w.pellets; i++) {
     const a = Math.random() * Math.PI * 2,
       r = Math.tan(spread * DEG) * Math.sqrt(Math.random());
     const d = dir.clone().addScaledVector(right, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).normalize();
-    const wall = rayWorld(from, d, 160);
-    const end = { t: wall ? wall.t : 160, normal: wall?.normal.clone(), fighter: null, head: false };
+    const wall = rayWorld(from, d, reach);
+    const end = { t: wall ? wall.t : reach, normal: wall?.normal.clone(), fighter: null, head: false };
     for (const t of game.fighters) {
       if (!t.alive || !isEnemy(f, t)) continue;
       const h = rayFighter(from, d, t, end.t);
@@ -149,11 +170,22 @@ function shoot(f, id, w, time) {
       damage.set(end.fighter, sum);
     }
   }
+  kickBack(f, w, time);
+  emit('shot', { f, id, ends });
+  for (const [target, h] of damage) hurt(target, h.dmg, f, { weapon: w.name, head: h.head, from, point: h.point, soak: !!w.stream });
+}
+
+function kickBack(f, w, time) {
   f.recoilPitch = Math.min(f.recoilPitch + w.kick[0] * DEG * (f.crouched ? 0.75 : 1), 9 * DEG);
   f.recoilYaw += (Math.random() - 0.5) * 2 * w.kick[1] * DEG;
-  f.pingAt = time;
-  emit('shot', { f, id, ends });
-  for (const [target, h] of damage) hurt(target, h.dmg, f, { weapon: w.name, head: h.head, from, point: h.point });
+  if (!w.stream && !(w.proj && w.proj.look === 'bolt')) f.pingAt = time; // water and rubber bands don't show on the minimap
+}
+
+/** G: whatever you brought. */
+function useEquipment(f) {
+  if (f.equip === 'mine') placeMine(f);
+  else if (f.equip === 'smoke') throwSmoke(f);
+  else throwGrenade(f);
 }
 
 /** Ray against a soldier: a ball for the head, an upright cylinder for the rest. */
@@ -189,8 +221,11 @@ export function rayFighter(o, d, f, max) {
 }
 
 function melee(f) {
-  const [reach, damage, name] = f.broken ? [2.1, 34, 'Broken toy'] : [2.6, 135, 'Plastic knife'];
-  f.meleeing = f.broken ? 1 : 0.55;
+  const m = MELEE[f.melee] ?? MELEE.knife;
+  const [reach, damage, name] = f.broken ? [2.1, 34, 'Broken toy'] : [m.reach, m.damage, m.name];
+  f.meleeing = f.broken ? 1 : m.time;
+  f.slash = true;
+  f.burstLeft = 0;
   f.reloading = 0;
   const dir = aimDir(f),
     from = eyePos(f);
@@ -234,6 +269,7 @@ export function hurt(target, amount, by, info = {}) {
   }
   target.hp -= amount;
   target.hurtAt = game.time;
+  if (info.soak) target.soaked = 1.3;
   if (by !== target) target.damagers.set(by, (target.damagers.get(by) || 0) + amount);
   emit('hurt', { target, by, amount, ...info, killed: target.hp <= 0 });
   if (target.hp <= 0) kill(target, by, info);

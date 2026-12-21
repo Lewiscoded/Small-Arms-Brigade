@@ -11,8 +11,9 @@
 import * as THREE from 'three';
 import { on } from '../../core/util.js';
 import { scene } from '../../render/renderer.js';
-import { PICTURES, rugTexture } from '../../render/textures.js';
+import { PICTURES, getTexture, rugTexture } from '../../render/textures.js';
 import { mat } from '../../render/materials.js';
+import { sunbeams } from '../../render/atmosphere.js';
 import { addCollider, ROOM } from '../collision.js';
 import { book, bookStairs, box, brick, can, finish, log, picture, piece, ramp } from '../builders.js';
 
@@ -52,20 +53,27 @@ function build() {
   middle();
   desk();
   tvCorner();
+  clutter();
   finish();
 }
 
 /* ---------- walls, floor, window, door ---------- */
 function shell() {
   const { x: X, z: Z, h: H } = ROOM;
-  const plane = (w, h, at, rot, color, tex, scale) =>
-    piece(new THREE.PlaneGeometry(w, h), color, { at, rot, tex, scale, rough: tex === 'floor' ? 0.42 : 0.9, cast: false });
+  const plane = (w, h, at, rot, color, tex, scale, cast = false) =>
+    piece(new THREE.PlaneGeometry(w, h), color, { at, rot, tex, scale, rough: tex === 'floor' ? 0.32 : 0.9, cast });
   plane(X * 2, Z * 2, [0, 0, 0], [-PI / 2, 0, 0], 0xc48a55, 'floor', 22);
-  plane(X * 2, H, [0, H / 2, -Z], [0, 0, 0], 0x7fa8cf, 'wall', 8);
+  // the north wall, built around the window: it and the ceiling block the sun, so light only comes in
+  // through the glass and lands as a bright patch on the floor
+  const [w0, w1, wb, wt] = [-2, 18, 13, 35];
+  plane(w0 + X, H, [(w0 - X) / 2, H / 2, -Z], [0, 0, 0], 0x7fa8cf, 'wall', 8, true);
+  plane(X - w1, H, [(w1 + X) / 2, H / 2, -Z], [0, 0, 0], 0x7fa8cf, 'wall', 8, true);
+  plane(w1 - w0, wb, [(w0 + w1) / 2, wb / 2, -Z], [0, 0, 0], 0x7fa8cf, 'wall', 8, true);
+  plane(w1 - w0, H - wt, [(w0 + w1) / 2, (H + wt) / 2, -Z], [0, 0, 0], 0x7fa8cf, 'wall', 8, true);
   plane(X * 2, H, [0, H / 2, Z], [0, PI, 0], 0x7fa8cf, 'wall', 8);
   plane(Z * 2, H, [-X, H / 2, 0], [0, PI / 2, 0], 0x7fa8cf, 'wall', 8);
   plane(Z * 2, H, [X, H / 2, 0], [0, -PI / 2, 0], 0x7fa8cf, 'wall', 8);
-  plane(X * 2, Z * 2, [0, H, 0], [PI / 2, 0, 0], 0xf2ece0, 'wall', 8);
+  plane(X * 2, Z * 2, [0, H, 0], [PI / 2, 0, 0], 0xf2ece0, 'wall', 8, true);
 
   // baseboards, and a wallpaper border with rockets' worth of color
   const trim = { solid: false, rough: 0.5, cast: false };
@@ -79,15 +87,17 @@ function shell() {
   }
 
   // window, north wall
-  const sky = picture(PICTURES.sky(), [8, 24, -Z + 0.15], [20, 22], [0, 0, 0], 1.5);
-  on('night', (dark) => sky.material.color.set(dark ? 0x16264f : 0xffffff).multiplyScalar(dark ? 1 : 1.5));
-  for (const [x, w] of [[-2.6, 1.2], [8, 0.7], [18.6, 1.2]]) box([x, 12.4, -Z + 0.5], [w, 23.4, 0.8], 0xffffff, trim);
-  for (const y of [12.4, 23.6, 34.8]) box([8, y, -Z + 0.5], [22, 1, 0.8], 0xffffff, trim);
-  box([8, 11.6, -Z + 1.2], [25, 0.8, 2.4], 0xffffff, trim);
+  const sky = picture(PICTURES.sky(), [8, 24, -Z - 0.6], [20, 22], [0, 0, 0], 2.4);
+  on('night', (dark) => sky.material.color.set(dark ? 0x16264f : 0xffffff).multiplyScalar(dark ? 1 : 2.4));
+  const frame = { ...trim, cast: true, round: 0.12 };
+  for (const [x, w] of [[-2.6, 1.2], [8, 0.7], [18.6, 1.2]]) box([x, 12.4, -Z + 0.5], [w, 23.4, 0.8], 0xffffff, frame);
+  for (const y of [12.4, 23.6, 34.8]) box([8, y, -Z + 0.5], [22, 1, 0.8], 0xffffff, frame);
+  box([8, 11.6, -Z + 1.2], [25, 0.8, 2.4], 0xffffff, frame);
+  sunbeams([[-2, 7.65, 13.4, 23.6], [8.35, 18, 13.4, 23.6], [-2, 7.65, 24.6, 34.8], [8.35, 18, 24.6, 34.8]], -Z + 0.95);
   for (const s of [-1, 1])
     for (let i = 0; i < 5; i++)
       piece(new THREE.CylinderGeometry(0.75, 0.9, 27, 10), 0x2f5aa8, {
-        at: [8 + s * (12.4 + i * 1.15), 24, -Z + 1.1], tex: 'cloth', rough: 0.95, scale: 3, cast: false,
+        at: [8 + s * (12.4 + i * 1.15), 24, -Z + 1.1], tex: 'cloth', rough: 0.95, scale: 3, cast: true,
       });
 
   // door, south wall
@@ -194,7 +204,12 @@ function underBed() {
 
 /* ---------- middle lane ---------- */
 function rug() {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(27, 37), mat(0xffffff, { map: rugTexture(), rough: 1, env: 0.2 }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(27, 37), mat(0xffffff, { map: rugTexture(), rough: 1, env: 0.35 }));
+  // carpet fuzz: a fine bump that catches the low sun
+  m.material.bumpMap = getTexture('fibers').clone();
+  m.material.bumpMap.repeat.set(9, 12);
+  m.material.bumpMap.needsUpdate = true;
+  m.material.bumpScale = 2.2;
   m.rotation.x = -PI / 2;
   m.position.set(0, 0.07, 0);
   m.receiveShadow = true;
@@ -447,4 +462,72 @@ function tvCorner() {
     .setFromEuler(new THREE.Euler(tilt, 0, 0))
     .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-PI / 2, 0, PI / 2)));
   ramp({ axis: 'z', from: z0, to: z1, y0, y1, side: x, width: w, thick: 0.4 });
+}
+
+/* ---------- the stuff a kid leaves on the floor ---------- */
+function clutter() {
+  const Z = ROOM.z, X = ROOM.x;
+  const decor = { solid: false };
+  // under the bed: dust bunnies, a lost sock, loose change, a crayon that rolled away
+  const fluff = (x, z, r) => {
+    for (let i = 0; i < 6; i++) {
+      const a = i * 1.7, d = r * 0.45;
+      piece(new THREE.IcosahedronGeometry(r * (0.5 + (i % 3) * 0.18), 1), 0xb7b1a7, { at: [x + Math.cos(a) * d, r * 0.35, z + Math.sin(a) * d], tex: 'cloth', rough: 1, scale: 1 });
+    }
+  };
+  fluff(-38, -20, 0.9);
+  fluff(-25.5, -12.5, 0.7);
+  fluff(-40, 5, 0.8);
+  fluff(-21, 9.5, 0.6);
+  fluff(9, -29.5, 0.6); // and behind the toy chest
+  // a sock: a lumpy tube with a stripe
+  for (let i = 0; i < 7; i++) {
+    const t = i / 6;
+    piece(new THREE.SphereGeometry(0.62 - t * 0.08, 14, 10).scale(1, 0.55, 1), i === 1 || i === 2 ? 0xd1352b : 0xf2efe8, { at: [-24 + t * 4.2, 0.32, -24.5 + Math.sin(t * 2.4) * 1.2], tex: 'cloth', rough: 1, scale: 1.5 });
+  }
+  piece(new THREE.SphereGeometry(0.75, 14, 10).scale(1.2, 0.5, 1), 0xf2efe8, { at: [-19.4, 0.35, -23.3], tex: 'cloth', rough: 1, scale: 1.5 });
+  const coin = (x, z, r, color, tilt = 0) => piece(new THREE.CylinderGeometry(r, r, 0.06, 28), color, { at: [x, 0.03 + tilt * r, z], rot: [tilt, 0, 0], metal: 0.85, rough: 0.35 });
+  coin(-33, -12, 0.43, 0xc9ccd1);
+  coin(-31.8, -11.2, 0.34, 0xc07a4a);
+  coin(-20.5, -2.5, 0.43, 0xc9ccd1);
+  coin(26, -30, 0.36, 0xc9ccd1);
+  coin(-29, 30.2, 0.34, 0xc07a4a);
+  const crayon = (x, z, yaw, color) => {
+    piece(new THREE.CylinderGeometry(0.28, 0.28, 2.8, 10).rotateZ(PI / 2), color, { at: [x, 0.28, z], rot: [0, yaw, 0], rough: 0.65 });
+    piece(new THREE.ConeGeometry(0.28, 0.55, 10).rotateZ(-PI / 2), color, { at: [x + Math.cos(yaw) * 1.67, 0.28, z - Math.sin(yaw) * 1.67], rot: [0, yaw, 0], rough: 0.65 });
+    piece(new THREE.CylinderGeometry(0.29, 0.29, 1.6, 10).rotateZ(PI / 2), 0xf3ecd9, { at: [x - Math.cos(yaw) * 0.2, 0.28, z + Math.sin(yaw) * 0.2], rot: [0, yaw, 0], rough: 0.9 });
+  };
+  crayon(-40, -14.5, PI / 2, 0x2b6fd0);
+  crayon(-41, 24.5 - 10, 0.3, 0xe0472c);
+  crayon(40, -30, 2.6, 0x37b35a);
+  // the sunny strip by the window: bricks that never made it into the fort, a pencil, two marbles
+  const looseBrick = (x, z, yaw, color, w = 2, d = 1) => brick([x, 0, z], w * 0.57, d * 0.57, color, 0.41, { yaw, solid: false });
+  looseBrick(2.5, -24.2, 0.3, 0xd1352b);
+  looseBrick(5.8, -26.8, -0.6, 0xf2c522, 1, 1);
+  looseBrick(-6.5, -25.6, 1.1, 0x2c6fd0, 2, 2);
+  looseBrick(28, -24.4, 0.2, 0x35a04a);
+  piece(new THREE.CylinderGeometry(0.13, 0.13, 6.2, 6).rotateZ(PI / 2), 0xf3c12a, { at: [14, 0.13, -24.6], rot: [0, 0.12, 0], rough: 0.55 });
+  piece(new THREE.ConeGeometry(0.13, 0.4, 6).rotateZ(-PI / 2), 0xe8c99a, { at: [17.3, 0.13, -24.99], rot: [0, 0.12, 0], rough: 0.8 });
+  piece(new THREE.CylinderGeometry(0.135, 0.135, 0.35, 10).rotateZ(PI / 2), 0xe8838f, { at: [10.7, 0.13, -24.2], rot: [0, 0.12, 0], rough: 0.9 });
+  for (const [x, z, c] of [[-10, -24.4, 0x2c8fe0], [-8.6, -23.2, 0xe0472c]]) piece(new THREE.SphereGeometry(0.29, 24, 16), c, { at: [x, 0.29, z], rough: 0.05, metal: 0 });
+  // trading cards and a bottle cap
+  const card = (x, z, yaw, color) => {
+    box([x, 0, z], [2.25, 0.02, 3.14], 0xf4efe4, { ...decor, yaw, cast: false });
+    box([x, 0.02, z], [1.9, 0.01, 2.2], color, { ...decor, yaw, cast: false });
+  };
+  card(30, -27, 0.4, 0x2c6fd0);
+  card(32.2, -26.2, -0.2, 0xd1352b);
+  card(-28, 7, 1.2, 0x37b35a);
+  card(4, 30.6, 0.1, 0xf2c522);
+  can([22, 0, -31], 0.55, 0.22, 0xd1352b, { ...decor, metal: 0.6, rough: 0.35, sides: 21 });
+  // a pencil along the south wall, and a paper clip
+  piece(new THREE.CylinderGeometry(0.13, 0.13, 6.2, 6).rotateZ(PI / 2), 0x2b6fd0, { at: [-8, 0.13, Z - 1.3], rot: [0, -0.05, 0], rough: 0.55 });
+  piece(new THREE.TorusGeometry(0.35, 0.035, 6, 20).scale(1, 2.2, 1).rotateX(PI / 2), 0xc9ccd1, { at: [24, 0.04, 30], metal: 0.9, rough: 0.3 });
+
+  // an outlet with a glowing nightlight, a light switch by the door, and this month's calendar
+  box([-X + 0.05, 3.2, 22], [0.1, 1.9, 1.2], 0xf4efe4, { solid: false, cast: false });
+  box([-X + 0.2, 3.4, 22], [0.35, 1.5, 0.9], 0xfff4c0, { solid: false, glow: 1.6 });
+  box([10.5, 15, Z - 0.05], [1.2, 1.9, 0.1], 0xf4efe4, { solid: false, cast: false });
+  box([10.5, 15.65, Z - 0.15], [0.3, 0.6, 0.15], 0xf4efe4, { solid: false });
+  picture(PICTURES.calendar(), [X - 0.12, 20, 10], [7, 9.8], [0, -PI / 2, -0.02]);
 }

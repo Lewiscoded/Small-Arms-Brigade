@@ -122,3 +122,15 @@ tr.you { background: rgba(255, 210, 60, 0.2); }
 .lvl { min-width: 22px; text-align: center; border-radius: 4px; background: var(--sticker); color: var(--ink); font-size: 15px; line-height: 1.4; }
 #menu .side button { min-height: 44px; padding: 4px 10px; font-size: 17px; text-align: center; }
 @media (max-width: 480px) { #page nav.modes { grid-template-columns: 1fr; } }
+
+/* Loadout: sidearm, melee and equipment rows */
+.guns.kit { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+#menu .guns.kit button { min-height: 40px; padding: 6px 10px; }
+.guns.kit b { font-size: 17px; }
+.guns.kit small { font-size: 14px; }
+#page p.kit-about, #page p.hint { margin: 6px 0 4px; font-size: 16px; color: var(--tan); }
+.kit-about em { color: var(--sticker); font-style: normal; }
+
+/* A softer, photo-friendly backdrop: the room shows through, blurred, behind menus */
+#menu { -webkit-backdrop-filter: blur(1.5px) saturate(1.1); backdrop-filter: blur(1.5px) saturate(1.1); }
+#menu.over-game { background: rgba(18, 24, 13, 0.7); -webkit-backdrop-filter: blur(10px) saturate(1.15); backdrop-filter: blur(10px) saturate(1.15); }

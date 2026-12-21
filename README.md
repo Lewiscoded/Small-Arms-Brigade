@@ -2,7 +2,7 @@
 
 **[Play it here](https://lewiscoded.github.io/Small-Arms-Brigade/)** (keyboard and mouse)
 
-*Version 0.3: dodge, shield, ammo pickups.* A toy soldier first-person shooter built with three.js. Green and Tan fight it out in a kid's bedroom, about 2003.
+*Version 0.4: graphics overhaul, 10 new guns, melee and equipment choices.* A toy soldier first-person shooter built with three.js. Green and Tan fight it out in a kid's bedroom, about 2003.
 
 ## Play
 - **Play online:** jump into a public match. Bots hold empty spots until players show up.
@@ -26,7 +26,7 @@
 | C | Crouch. Press while sprinting to slide |
 | Space | Jump, or climb a ledge you're facing |
 | R, Q or wheel | Reload, switch weapon |
-| G, V | Popper grenade, plastic knife |
+| G, V | Your equipment, your melee weapon |
 | Z | Dodge roll (less damage while rolling) |
 | X (hold) | Lunchbox lid shield: blocks shots from the front, reload behind it |
 | 3, 4, 5 | Scorestreaks |
@@ -37,12 +37,28 @@
 |---|---|---|
 | Greenhorn | Assault rifle | 1 |
 | Zipper | SMG | 2 |
+| Triple Click | Burst rifle (3 rounds a pull) | 3 |
 | Lid Popper | Shotgun | 4 |
+| Lineman | Marksman rifle | 5 |
 | Sprue-60 | LMG | 6 |
+| Dart Storm | Foam dart blaster (darts fly and drop) | 7 |
 | Yardstick | Sniper rifle | 8 |
-| Snapcap | Pistol, carried by everyone | 1 |
+| Twin Pop | Double barrel | 9 |
+| Bottle Rocket | Rocket launcher | 11 |
+| Cork Cannon | Lobbed cork launcher | 13 |
+| Snapband | Rubber band crossbow (silent, bolt drop) | 15 |
+| Hydro Blaster | Water blaster: short range, slows whoever it soaks | 17 |
 
-Gun colors unlock as you level up too. Progress is saved in your browser.
+**Sidearms:** Snapcap pistol (1), Cap Gun revolver (4), Fork Flinger slingshot (10).
+**Melee (V):** Plastic knife (1), Toothbrush shank (6, quick and short), Ruler sword (12, long and slow).
+**Equipment (G):** Popper grenade (1), Snap mine (8, goes off when an enemy steps close), Powder bomb (14, a cloud nobody sees through, bots included).
+
+Everything is unlocked in custom games.
+
+## Graphics
+Four settings. **Low** is plain and fast. **Medium** adds bloom, a film grade and sunbeams. **High** adds ambient occlusion and a close-up lens blur that focuses on whatever you're looking at. **Ultra** runs it all at full resolution. Lens blur and film grain can be switched off on their own.
+
+The sun only gets into the room through the window, so there's a real patch of sunlight on the floor. The rest of the room is lit by light bouncing off the room itself, captured into an environment map when the game loads.
 
 ## Staying alive
 - **Cancel a reload** by firing, sprinting or knifing. Once the new mag is in, it counts.
@@ -65,12 +81,12 @@ js/game/
   weapons.js          All weapon, color and streak numbers. Edit this for balance
   fighter.js          One soldier: spawning and movement
   combat.js           Shooting, damage, kills, score
-  projectiles.js      Grenades and marbles
   streaks.js          The three scorestreaks
   bots.js             Bot AI and difficulty settings
   match.js            Modes, teams, spawns, winning, XP
   modes.js            Rules for Domination and Broken Toys
   pickups.js          Ammo boxes and ammo crates
+  projectiles.js      Grenades, rockets, corks, bolts, darts, pebbles, mines and powder clouds
 js/net/
   net.js              Rooms, codes, public matches, taking over when the host leaves
   sync.js             Every message: what the host sends, what players ask for
@@ -81,7 +97,7 @@ js/world/
   nav.js              Bot pathfinding, worked out from the map automatically
   builders.js         box(), can(), brick(), bookStairs(), ramp() and friends
   maps/bedroom.js     The map
-js/render/            renderer, materials, textures, soldiers, guns, viewmodel, reload (animation keyframes), flags, fx, view (camera)
+js/render/            renderer (quality tiers, post effects, room light), atmosphere (sunbeams, dust), materials, textures, soldiers, guns, viewmodel, reload (animation keyframes), flags, fx, view (camera)
 js/ui/                input, hud, minimap, menu
 js/audio/sfx.js       Synthesized sound effects
 ```

@@ -7,7 +7,7 @@ import { game, save } from '../core/state.js';
 import { rayWorld } from '../world/collision.js';
 import { WEAPONS } from '../game/weapons.js';
 import { rc } from '../game/streaks.js';
-import { camera, scene } from './renderer.js';
+import { camera, lensFocus, scene } from './renderer.js';
 import { shake } from './fx.js';
 import { buildSoldier, poseSoldier } from './soldiers.js';
 import { gunGeometry, gunMaterial } from './guns.js';
@@ -55,6 +55,35 @@ function setFov(v, dt, rate = 16) {
 
 /** Returns the fighter whose eyes we're using, or null. */
 export function updateView(dt) {
+  const who = aim(dt);
+  focusLens(dt, who);
+  return who;
+}
+
+/** Point the close-up lens at whatever is in the middle of the screen (or your soldier, in the menu). */
+const fwd = new V3();
+function focusLens(dt, me) {
+  let d, ads = 0;
+  if (game.screen === 'menu' && model) {
+    d = camera.position.distanceTo(model.root.position) - 0.2;
+    ads = 1.2;
+  } else {
+    camera.getWorldDirection(fwd);
+    const hit = rayWorld(camera.position, fwd, 120);
+    d = hit ? hit.t : 120;
+    for (const f of game.fighters) {
+      if (!f.alive || f === me) continue;
+      const to = f.pos.clone().setY(f.pos.y + 1).sub(camera.position);
+      const along = to.dot(fwd);
+      if (along > 0.5 && along < d && to.addScaledVector(fwd, -along).length() < 0.9) d = along;
+    }
+    ads = me?.ads ?? 0;
+  }
+  lensFocus.distance = lerp(lensFocus.distance, Math.max(1.5, d), damp(d < lensFocus.distance ? 9 : 5, dt));
+  lensFocus.ads = ads;
+}
+
+function aim(dt) {
   if (model) model.root.visible = game.screen === 'menu';
   if (game.screen === 'menu') return menuShot(dt);
   const me = game.me;

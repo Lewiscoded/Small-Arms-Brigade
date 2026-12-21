@@ -165,7 +165,8 @@ export function picture(texture, at, [w, h], rot = [0, 0, 0], glow = 0) {
 /** Merge everything into the scene. Call once, after the map is laid out. */
 export function finish() {
   for (const { o, list } of batches.values()) {
-    const m = mat(0xffffff, { ...o, glow: 1, vertexColors: true });
+    // varnished floorboards and furniture get a clear coat that reflects the window
+    const m = mat(0xffffff, { ...o, glow: 1, vertexColors: true, coat: { floor: 0.6, wood: 0.3 }[o.tex] ?? 0, coatRough: o.tex === 'floor' ? 0.12 : 0.25 });
     if (o.glow) {
       m.emissive.set(0xffffff);
       m.emissiveIntensity = o.glow;

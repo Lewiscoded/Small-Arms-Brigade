@@ -14,9 +14,9 @@ import { game } from '../core/state.js';
 import { explode, hurt, isEnemy } from '../game/combat.js';
 import { createFighter, spawnFighter } from '../game/fighter.js';
 import { MODES, finish, removeFighter } from '../game/match.js';
-import { launchGrenade, launchMarble } from '../game/projectiles.js';
+import { addMine, launchGrenade, launchMarble, launchShot, launchSmoke, mineWentOff } from '../game/projectiles.js';
 import { applyStreak, carPose, setCars, useStreak } from '../game/streaks.js';
-import { GUN_COLORS, STREAKS, WEAPONS } from '../game/weapons.js';
+import { GUN_COLORS, MELEE, STREAKS, WEAPONS, cleanKit } from '../game/weapons.js';
 import { packPose, pushPose } from './proxy.js';
 
 let sendAll = () => {}, // host: (message, exceptPlayerId)
@@ -32,13 +32,13 @@ const vec = (a) => (Array.isArray(a) && a.length >= 3 && a.slice(0, 3).every(Num
 const byId = (id) => game.fighters.find((f) => f.id === id);
 export const fighterOf = (owner) => game.fighters.find((f) => f.owner === owner);
 /** Weapon names travel as ids. Anything that isn't a gun goes by its position in this list. */
-const OTHER = ['Plastic knife', 'Popper grenade', 'Marble strike', 'RC car bomb', 'Broken toy'];
+const OTHER = ['Plastic knife', 'Popper grenade', 'Marble strike', 'RC car bomb', 'Broken toy', 'Toothbrush shank', 'Ruler sword', 'Snap mine'];
 const nameToId = (name) => Object.keys(WEAPONS).find((k) => WEAPONS[k].name === name) ?? OTHER.indexOf(name);
 const idToName = (id) => WEAPONS[id]?.name ?? OTHER[id] ?? 'Something';
 
 /* ---------- describing a whole match ---------- */
 const define = (f) => ({
-  id: f.id, name: f.name, team: f.team, isBot: f.isBot, owner: f.owner, gun: f.gun, gunColor: f.gunColor, color: f.color, broken: f.broken, maxHp: f.maxHp,
+  id: f.id, name: f.name, team: f.team, isBot: f.isBot, owner: f.owner, gun: f.gun, side: f.side, melee: f.melee, equip: f.equip, gunColor: f.gunColor, color: f.color, broken: f.broken, maxHp: f.maxHp,
   stats: [f.kills, f.deaths, f.assists, f.score],
 });
 export const fighterList = () => game.fighters.map(define);
@@ -66,7 +66,7 @@ export function setFighters(list) {
     if (!f) {
       f = createFighter({
         ...d, name: String(d.name).slice(0, 16), color: Number(d.color) || 0, team: d.team | 0,
-        gun: WEAPONS[d.gun] ? d.gun : 'ar', gunColor: GUN_COLORS[d.gunColor] ? d.gunColor : 'team',
+        gun: WEAPONS[d.gun] ? d.gun : 'ar', ...cleanKit(d), gunColor: GUN_COLORS[d.gunColor] ? d.gunColor : 'team',
       });
       [f.kills, f.deaths, f.assists, f.score] = (d.stats || []).map(Number);
       game.fighters.push(f);
@@ -140,7 +140,7 @@ function readShot(m, f) {
   emit('shot', { f, id: m.id, ends });
 }
 
-on('spawn', (f) => host() && sendAll({ t: 'spawn', f: f.id, at: arr(f.pos), yaw: f.yaw, gun: f.gun, color: f.gunColor, n: f.spawns, maxHp: f.maxHp }));
+on('spawn', (f) => host() && sendAll({ t: 'spawn', f: f.id, at: arr(f.pos), yaw: f.yaw, gun: f.gun, kit: [f.side, f.melee, f.equip], color: f.gunColor, n: f.spawns, maxHp: f.maxHp }));
 on('shot', (e) => {
   if (host()) sendAll(packShot(e), e.f.owner);
   else if (client() && e.f === game.me) sendHost(packShot(e));
@@ -149,14 +149,15 @@ on('melee', ({ f }) => {
   if (host()) sendAll({ t: 'melee', f: f.id }, f.owner);
   else if (client() && f === game.me) sendHost({ t: 'melee' });
 });
-on('launch', ({ kind, owner, pos, vel, look }) => {
-  const msg = { t: 'launch', kind, f: owner.id, pos: arr(pos), vel: arr(vel), look };
-  if (host()) sendAll(msg, kind === 'grenade' ? owner.owner : undefined);
+const OWN = new Set(['grenade', 'shot', 'smoke', 'mine']); // things a player's own game already made
+on('launch', ({ kind, id, owner, pos, vel, look }) => {
+  const msg = { t: 'launch', kind, id, f: owner.id, pos: arr(pos), vel: arr(vel), look };
+  if (host()) sendAll(msg, OWN.has(kind) ? owner.owner : undefined);
   else if (client() && owner === game.me) sendHost(msg);
 });
-on('hurt', ({ target, by, amount, head, from, blast, killed }) => {
+on('hurt', ({ target, by, amount, head, from, blast, killed, soak }) => {
   if (!host()) return;
-  const msg = { t: 'hurt', f: target.id, by: by.id, amount: Math.round(amount), head: !!head, from: from ? arr(from) : null };
+  const msg = { t: 'hurt', f: target.id, by: by.id, amount: Math.round(amount), head: !!head, from: from ? arr(from) : null, soak: !!soak };
   if (target.owner && target.remote) sendTo(target.owner, msg);
   // gun hits were already shown by the shooter's own game; blasts are news to them
   if (by.owner && by.remote && by !== target && blast && !killed) sendTo(by.owner, msg);
@@ -165,11 +166,12 @@ on('kill', ({ target, by, weapon, head, from }) => host() && sendAll({ t: 'kill'
 on('score', ({ f, points, label }) => host() && f.owner && f.remote && sendTo(f.owner, { t: 'score', points, label, life: f.life }));
 on('streakReady', ({ f, streak }) => host() && f.owner && f.remote && sendTo(f.owner, { t: 'ready', id: streak.id, n: f.streaks[streak.id] }));
 on('streakUsed', ({ f, id }) => host() && sendAll({ t: 'streak', f: f.id, id }, id === 'rc' ? f.owner : undefined));
+on('mineSnap', (owner) => host() && sendAll({ t: 'mine', f: owner.id }));
 on('matchOver', () => host() && sendAll({ t: 'over', scores: game.match.scores, table: game.fighters.map((f) => [f.id, f.kills, f.deaths, f.assists, f.score]), wave: game.match.wave }));
 for (const name of ['flagTaken', 'flagLost', 'waveStart', 'waveDone']) on(name, (data) => host() && sendAll({ t: 'event', name, data }));
 
 /* ---------- client: ask the host ---------- */
-on('askHit', ({ target, amount, weapon, head, from }) => client() && sendHost({ t: 'hit', f: target.id, amount: Math.round(amount), w: nameToId(weapon), head: !!head, from: arr(from) }));
+on('askHit', ({ target, amount, weapon, head, from, soak }) => client() && sendHost({ t: 'hit', f: target.id, amount: Math.round(amount), w: nameToId(weapon), head: !!head, from: arr(from), soak: !!soak }));
 on('askStreak', ({ id, target }) => client() && sendHost({ t: 'streak', id, at: target ? arr(target) : null }));
 on('carBoom', ({ owner, point }) => {
   if (client() && owner === game.me) sendHost({ t: 'carBoom', at: arr(point) });
@@ -189,19 +191,28 @@ export function fromPlayer(owner, m) {
       return;
     case 'shot': return readShot(m, f);
     case 'melee':
-      f.meleeing = 0.55;
+      f.meleeing = (MELEE[f.melee] ?? MELEE.knife).time;
+      f.slash = true;
       return emit('melee', { f, hit: null });
     case 'hit': {
       const target = byId(m.f), from = vec(m.from);
       const recently = f.alive || game.time - (f.respawnAt - 3) < 0.4; // trades count
       if (!target || !from || !recently || !isEnemy(f, target) || !Number.isFinite(m.amount)) return;
-      return hurt(target, clamp(m.amount, 0, 260), f, { weapon: idToName(m.w), head: !!m.head, from });
+      return hurt(target, clamp(m.amount, 0, 260), f, { weapon: idToName(m.w), head: !!m.head, from, soak: !!m.soak && f.weapons.some((s) => WEAPONS[s.id].stream) });
     }
     case 'launch': {
       const pos = vec(m.pos), vel = vec(m.vel);
-      if (m.kind !== 'grenade' || !pos || !vel || !f.alive || f.grenades < 1 || pos.distanceTo(f.pos) > 8) return;
+      if (!pos || !vel || !f.alive || pos.distanceTo(f.pos) > 8) return;
+      if (m.kind === 'shot') {
+        const w = WEAPONS[m.id];
+        if (!w?.proj || !f.weapons.some((s) => s.id === m.id) || game.time - (f.launchedAt ?? -9) < (60 / w.rpm) * 0.6) return;
+        f.launchedAt = game.time;
+        return launchShot(f, m.id, pos, vel.clampLength(0, w.proj.speed * 1.1));
+      }
+      if (f.grenades < 1 || !['grenade', 'smoke', 'mine'].includes(m.kind) || m.kind !== f.equip) return;
       f.grenades--;
-      return launchGrenade(f, pos, vel.clampLength(0, 35));
+      if (m.kind === 'mine') return addMine(f, pos);
+      return (m.kind === 'smoke' ? launchSmoke : launchGrenade)(f, pos, vel.clampLength(0, 35));
     }
     case 'streak': {
       if (!STREAKS.some((s) => s.id === m.id) || !f.streaks[m.id]) return;
@@ -234,6 +245,7 @@ export function fromHost(m) {
       const at = vec(m.at);
       if (!f || !at) return;
       f.gun = WEAPONS[m.gun] ? m.gun : 'ar';
+      if (Array.isArray(m.kit)) Object.assign(f, cleanKit({ side: m.kit[0], melee: m.kit[1], equip: m.kit[2] }));
       f.gunColor = GUN_COLORS[m.color] ? m.color : 'team';
       f.maxHp = +m.maxHp || 100;
       spawnFighter(f, at, +m.yaw || 0, game.time);
@@ -242,17 +254,26 @@ export function fromHost(m) {
     }
     case 'shot': return readShot(m, f);
     case 'melee':
-      if (f) f.meleeing = 0.55;
+      if (f) Object.assign(f, { meleeing: (MELEE[f.melee] ?? MELEE.knife).time, slash: true });
       return f && emit('melee', { f, hit: null });
     case 'launch': {
       const pos = vec(m.pos), vel = vec(m.vel);
       if (!f || !pos || !vel) return;
-      return m.kind === 'marble' ? launchMarble(f, pos, vel, m.look | 0) : launchGrenade(f, pos, vel);
+      if (m.kind === 'marble') return launchMarble(f, pos, vel, m.look | 0);
+      if (m.kind === 'shot') return launchShot(f, m.id, pos, vel);
+      if (m.kind === 'smoke') return launchSmoke(f, pos, vel);
+      if (m.kind === 'mine') return addMine(f, pos);
+      return launchGrenade(f, pos, vel);
+    }
+    case 'mine': {
+      if (f) mineWentOff(f);
+      return;
     }
     case 'hurt': {
       const by = byId(m.by);
       if (!f || !by) return;
       f.hurtAt = game.time;
+      if (m.soak) f.soaked = 1.3;
       return emit('hurt', { target: f, by, amount: +m.amount, head: !!m.head, from: vec(m.from), killed: false });
     }
     case 'kill': {

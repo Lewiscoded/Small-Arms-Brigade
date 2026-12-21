@@ -30,10 +30,10 @@ export const newCmd = () => ({
 });
 
 let nextId = 1;
-export function createFighter({ id = nextId, name, team, isBot, owner = null, gun = 'ar', color, gunColor = 'team', skill = 1, broken = false, maxHp = 100 }) {
+export function createFighter({ id = nextId, name, team, isBot, owner = null, gun = 'ar', side = 'pistol', melee = 'knife', equip = 'grenade', color, gunColor = 'team', skill = 1, broken = false, maxHp = 100 }) {
   nextId = Math.max(nextId, id) + 1;
   return {
-    id, name, team, isBot: !!isBot, color, gun, gunColor, skill,
+    id, name, team, isBot: !!isBot, color, gun, side, melee, equip, gunColor, skill, soaked: 0, burstLeft: 0,
     owner, // the player this soldier belongs to, or null for bots
     remote: false, // moved by another computer: see net/proxy.js
     broken, pace: 1, // a broken toy, and how fast it shambles
@@ -61,11 +61,11 @@ export function spawnFighter(f, at, yaw, time) {
   Object.assign(f, {
     alive: true, hp: f.maxHp, height: STAND, eye: 1.62, viewY: at.y, spawnedAt: time, hurtAt: -99, grounded: true,
     slot: 0, cool: 0, reloading: 0, swapping: 0.35, meleeing: 0, ads: 0, bloom: 0, slide: 0, mantle: null, crouched: false,
-    sprinting: false, tacLeft: MOVE.tacTime, recoilPitch: 0, dodge: 0, dodgeCool: 0, shieldUp: false, shieldLeft: SHIELD.time, shieldLatch: false, recoilYaw: 0, grenades: 1, life: 0,
+    sprinting: false, tacLeft: MOVE.tacTime, recoilPitch: 0, dodge: 0, dodgeCool: 0, shieldUp: false, shieldLeft: SHIELD.time, shieldLatch: false, recoilYaw: 0, grenades: 1, life: 0, soaked: 0, burstLeft: 0,
   });
   f.spawns++;
   f.damagers.clear();
-  f.weapons = [f.gun, 'pistol'].map((id) => ({ id, ammo: WEAPONS[id].mag, reserve: WEAPONS[id].reserve }));
+  f.weapons = [f.gun, WEAPONS[f.side]?.secondary ? f.side : 'pistol'].map((id) => ({ id, ammo: WEAPONS[id].mag, reserve: WEAPONS[id].reserve }));
   emit('spawn', f);
 }
 
@@ -129,7 +129,8 @@ export function stepFighter(f, dt, time) {
     f.tacLeft = f.tacOn ? f.tacLeft - dt : Math.min(MOVE.tacTime, f.tacLeft + dt * (f.sprinting ? 0.1 : 0.5));
 
     let speed = f.tacOn ? MOVE.tac : f.sprinting ? MOVE.sprint : f.crouched ? MOVE.crouch : lerp(MOVE.walk, MOVE.ads, f.ads);
-    speed *= gun.move * f.pace * (f.shieldUp ? 0.75 : 1);
+    f.soaked = Math.max(0, f.soaked - dt);
+    speed *= gun.move * f.pace * (f.shieldUp ? 0.75 : 1) * (f.soaked > 0 ? 0.68 : 1); // soaked: heavy and slow
 
     if (f.dodge > 0) {
       const s = DODGE.speed * (0.45 + 0.55 * (f.dodge / DODGE.time));
