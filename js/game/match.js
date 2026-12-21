@@ -14,6 +14,7 @@ import { createFighter, spawnFighter, stepFighter } from './fighter.js';
 import { isEnemy } from './combat.js';
 import { addBrokenToys, setupMode, stepMode, thinkBrokenToy } from './modes.js';
 import { clearProjectiles, updateProjectiles } from './projectiles.js';
+import { updatePickups } from './pickups.js';
 import { clearStreaks, rc, updateStreaks } from './streaks.js';
 import { GUN_COLORS, PRIMARIES, WEAPONS } from './weapons.js';
 import { stepProxy } from '../net/proxy.js';
@@ -201,6 +202,7 @@ export function stepMatch(dt) {
   }
   updateProjectiles(dt);
   updateStreaks(dt);
+  updatePickups(dt);
   if (client || m.over) return;
   if (!frozen && stepMode(m, dt)) return finish();
   if (game.time > m.endsAt) finish();

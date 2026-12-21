@@ -141,6 +141,12 @@ on('boom', ({ point, radius }) => {
   burst(point, 0xffc23a, 16, 8, 0.11);
   burst(point, 0xe04a2a, 12, 7, 0.1);
 });
+on('blocked', ({ target, point }) => {
+  const at = point ?? new V3(target.pos.x, target.pos.y + 1.2, target.pos.z);
+  burst(at, 0xd1352b, 5, 2.4, 0.05);
+  burst(at, 0xfff2b0, 3, 3, 0.03);
+});
+on('dodge', (f) => puff(f.pos, 0xd8ccb8, 1.1, 0.45, new V3(0, 1, 0)));
 on('slide', (f) => puff(f.pos, 0xd8ccb8, 1, 0.5, new V3(0, 1, 0)));
 on('clear', () => {
   for (const p of puffs) { p.life = 0; p.sprite.visible = false; }

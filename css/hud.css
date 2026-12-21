@@ -122,3 +122,24 @@
 #prompt b.no { color: #ff8a76; }
 #clickin { inset: 0; display: grid; place-content: center; background: rgba(18, 24, 13, 0.45); cursor: pointer; }
 #clickin b { font: 400 clamp(30px, 5vw, 54px)/1 var(--title); color: var(--sticker); }
+
+/* Reloading, done big: a ring around the crosshair, the word under it, and the ammo counter goes dim */
+#reloadRing { width: 104px; height: 104px; margin: -52px; }
+#reloadRing::before { -webkit-mask: radial-gradient(circle, transparent 40px, #000 41px); mask: radial-gradient(circle, transparent 40px, #000 41px); }
+#reloadRing span { top: calc(100% + 8px); font-size: 26px; letter-spacing: 0.04em; animation: fought 0.4s infinite alternate; }
+#ammo.reloading #mag { opacity: 0.25; }
+#ammo.reloading::after { content: 'RELOADING'; position: absolute; right: 0; bottom: 100%; font: 400 18px/1 var(--title); color: var(--sticker); }
+#ammo.pulse #mag { animation: pop 0.3s ease-out; color: #9cf27a; }
+#flash { left: 50%; top: calc(50% + 86px); transform: translateX(-50%); font: 400 30px/1 var(--title); white-space: nowrap; opacity: 0; }
+#flash.on { animation: pop 0.15s ease-out, fade 0.4s 0.5s forwards; opacity: 1; }
+#flash.good { color: #9cf27a; }
+#flash.meh { color: #e9e2cf; }
+#reloadHint.urgent { color: #ff6a52; font: 400 28px/1 var(--title); animation: fought 0.35s infinite alternate; }
+#hitmark.blocked { color: #a9c7e8; }
+
+/* Dodge and lid */
+#defense { display: flex; gap: 12px; font-size: 17px; font-weight: 600; }
+#defense span { display: flex; align-items: center; gap: 5px; }
+#defense .cool { opacity: 0.4; }
+#lidKey i { width: 56px; height: 7px; border-radius: 4px; background: linear-gradient(90deg, #e2472f calc(var(--v) * 100%), rgba(0, 0, 0, 0.5) 0); }
+#lidKey.up { color: #ff8a76; }

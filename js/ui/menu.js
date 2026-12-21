@@ -103,10 +103,12 @@ const PAGES = {
     <dl class="keys">${[
       ['W A S D', 'Move'], ['Mouse', 'Look. Left click fires, right click aims'], ['Shift', 'Sprint. Double tap for a tactical sprint'],
       ['C', 'Crouch. Press while sprinting to slide'], ['Space', 'Jump, or climb a ledge you\'re facing'], ['R', 'Reload'],
-      ['Q or wheel', 'Switch to your pistol and back'], ['G', 'Popper grenade'], ['V', 'Plastic knife'], ['3 4 5', 'Scorestreaks'], ['Tab', 'Scoreboard'], ['Esc', 'Pause'],
+      ['Q or wheel', 'Switch to your pistol and back'], ['G', 'Popper grenade'], ['V', 'Plastic knife'], ['Z', 'Dodge roll. You take less damage mid-roll'], ['X (hold)', 'Raise your lunchbox lid. Blocks shots from the front, and you can reload behind it'], ['3 4 5', 'Scorestreaks'], ['Tab', 'Scoreboard'], ['Esc', 'Pause'],
     ].map(([k, t]) => `<dt><kbd>${k}</kbd></dt><dd>${t}</dd>`).join('')}</dl>
     <h3>Modes</h3>
     <p><b>Domination:</b> stand by a flag to take it. Every flag you hold scores points. <b>Broken Toys:</b> survive waves with up to 3 friends. If you go down, you're back next wave. Spend points at the toy chest: <kbd>F</kbd> for a surprise gun, <kbd>E</kbd> for ammo.</p>
+    <h3>Staying alive</h3>
+    <p>Fire, sprint or knife to cancel a reload. Once the new mag is in, it counts even if you cancel. Fallen soldiers drop <b>ammo boxes</b>, and <b>ammo crates</b> refill you completely every 30 seconds. Props stop bullets, so use them as cover.</p>
     <h3>Scorestreaks</h3>
     <p>Earn score without getting snapped. <b>300:</b> drive an RC car bomb into someone. <b>400:</b> a paper plane shows enemies on your minimap. <b>550:</b> giant marbles rain where you're aiming.</p>
     ${back(home())}`,

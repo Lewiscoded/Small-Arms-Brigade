@@ -5,7 +5,7 @@ import { $, V3, angleDiff, clamp, escapeHtml, on } from '../core/util.js';
 import { game } from '../core/state.js';
 import { STREAKS, WEAPONS } from '../game/weapons.js';
 import { isEnemy, rayFighter } from '../game/combat.js';
-import { aimDir, eyePos } from '../game/fighter.js';
+import { SHIELD, aimDir, eyePos } from '../game/fighter.js';
 import { CHEST, atChest } from '../game/modes.js';
 import { MODES, standings, TEAMS } from '../game/match.js';
 import { rc, uavActive } from '../game/streaks.js';
@@ -111,6 +111,38 @@ on('score', ({ f, points, label }) => {
   setTimeout(() => el.remove(), 1700);
 });
 let hurtLevel = 0;
+/** A quick word in the middle of the screen. */
+let flashTimer = 0;
+function flash(text, cls = '') {
+  const el = $('flash');
+  el.textContent = text;
+  el.className = cls;
+  replay(el, 'on');
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => el.classList.remove('on'), 900);
+}
+on('reloaded', (f) => {
+  if (f !== game.me) return;
+  flash('Reloaded', 'good');
+  replay($('ammo'), 'pulse');
+});
+on('reloadCancel', (f) => f === game.me && flash('Reload cancelled', 'meh'));
+on('blocked', ({ target, by }) => {
+  if (by === game.me && target !== by) {
+    const h = $('hitmark');
+    h.className = 'blocked';
+    replay(h, 'on');
+  }
+  if (target === game.me) flash('Blocked', 'meh');
+});
+on('pickup', ({ f, kind }) => {
+  if (f !== game.me) return;
+  const el = document.createElement('div');
+  el.innerHTML = `<b>${kind === 'crate' ? 'Full ammo' : '+ Ammo'}</b> ${kind === 'crate' ? 'Ammo crate' : 'Picked up'}`;
+  $('points').append(el);
+  setTimeout(() => el.remove(), 1700);
+  replay($('ammo'), 'pulse');
+});
 on('hurt', ({ target, by, head, killed, from }) => {
   const me = game.me;
   if (by === me && target !== me) {
@@ -235,8 +267,15 @@ export function updateHud(dt) {
   show('reloadRing', reloading);
   if (reloading) $('reloadRing').style.setProperty('--v', 1 - me.reloading / w.reload);
   $('ammo').classList.toggle('reloading', reloading);
+  const empty = slot.ammo + slot.reserve === 0;
   show('reloadHint', alive && me.reloading <= 0 && slot.ammo <= w.mag * 0.2 && !rc);
-  set('reloadHint', slot.reserve || slot.ammo ? (slot.reserve ? 'Press R to reload' : 'Low ammo') : 'Out of ammo, press Q');
+  $('reloadHint').classList.toggle('urgent', slot.ammo === 0);
+  set('reloadHint', empty ? 'Out of ammo: grab an ammo box or crate, or press Q' : slot.reserve ? (slot.ammo === 0 ? 'Empty! Press R' : 'Press R to reload') : 'Last mag: find an ammo box');
+  // can you roll, and how much lid is left
+  $('dodgeKey').classList.toggle('cool', me.dodgeCool > 0);
+  $('lidKey').classList.toggle('cool', !me.shieldUp && me.shieldLeft < SHIELD.min);
+  $('lidKey').classList.toggle('up', me.shieldUp);
+  $('lidKey').style.setProperty('--v', me.shieldLeft / SHIELD.time);
 
   const loop = STREAKS[STREAKS.length - 1].cost;
   for (const s of STREAKS) {
@@ -251,7 +290,7 @@ export function updateHud(dt) {
   const scoped = w.scope && me.ads > 0.85;
   show('scope', alive && scoped && !rc);
   const x = $('cross');
-  show('cross', alive && !rc && me.ads < 0.5 && !me.sprinting && me.reloading <= 0);
+  show('cross', alive && !rc && me.ads < 0.5 && !me.sprinting && me.reloading <= 0 && !me.shieldUp);
   const gap = 5 + w.spread[0] * (me.crouched ? 1.6 : 2.4) * (1 + me.bloom * 0.5) + Math.hypot(me.vel.x, me.vel.z) * 0.9 + (me.grounded ? 0 : 12);
   x.style.setProperty('--gap', `${gap}px`);
   show('rcHud', !!rc);

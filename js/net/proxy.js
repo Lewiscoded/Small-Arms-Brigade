@@ -11,14 +11,14 @@ import { WEAPONS } from '../game/weapons.js';
 
 const GUNS = Object.keys(WEAPONS);
 const DELAY = 0.1;
-const CROUCHED = 1, SLIDE = 2, AIR = 4, SPRINT = 8, ADS = 16, RELOAD = 32;
+const CROUCHED = 1, SLIDE = 2, AIR = 4, SPRINT = 8, ADS = 16, RELOAD = 32, SHIELD = 64, DODGE = 128;
 const r2 = (v) => Math.round(v * 100) / 100,
   r3 = (v) => Math.round(v * 1000) / 1000;
 
 export function packPose(f) {
   const flags =
     (f.crouched ? CROUCHED : 0) | (f.slide > 0 ? SLIDE : 0) | (f.grounded ? 0 : AIR) | (f.sprinting ? SPRINT : 0) |
-    (f.ads > 0.5 ? ADS : 0) | (f.reloading > 0 ? RELOAD : 0);
+    (f.ads > 0.5 ? ADS : 0) | (f.reloading > 0 ? RELOAD : 0) | (f.shieldUp ? SHIELD : 0) | (f.dodge > 0 ? DODGE : 0);
   return [f.id, r2(f.pos.x), r2(f.pos.y), r2(f.pos.z), r3(f.yaw), r3(f.pitch), flags, GUNS.indexOf(f.weapons[f.slot].id), Math.ceil(f.hp), f.spawns];
 }
 
@@ -77,6 +77,13 @@ export function stepProxy(f, dt) {
     }
   } else f.reloading = 0;
   f.reloadSeen = !!(flags & RELOAD);
+  if (flags & SHIELD && !f.shieldUp) emit('shield', f);
+  if (flags & DODGE && f.dodge <= 0) {
+    f.dodgeDir.set(f.vel.x, 0, f.vel.z).normalize();
+    emit('dodge', f);
+  }
+  f.shieldUp = !!(flags & SHIELD);
+  f.dodge = flags & DODGE ? 0.2 : 0;
 
   if (f.grounded && f.slide <= 0) f.stride += Math.hypot(f.vel.x, f.vel.z) * dt;
   f.eye = lerp(f.eye, f.slide > 0 ? 0.8 : f.crouched ? 1.02 : 1.62, damp(14, dt));

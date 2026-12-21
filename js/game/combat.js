@@ -1,10 +1,10 @@
 /**
  * Shooting, melee, damage, kills and score.
  */
-import { V3, clamp, damp, emit, lerp } from '../core/util.js';
+import { V3, angleDiff, clamp, damp, emit, lerp } from '../core/util.js';
 import { game } from '../core/state.js';
 import { canSee, rayWorld } from '../world/collision.js';
-import { aimDir, eyePos, weaponOf } from './fighter.js';
+import { DODGE, aimDir, eyePos, weaponOf } from './fighter.js';
 import { throwGrenade } from './projectiles.js';
 import { STREAKS, WEAPONS } from './weapons.js';
 
@@ -28,22 +28,30 @@ export function updateWeapon(f, dt, time) {
   if (f.swapping > 0) f.swapping -= dt;
 
   if (c.swap && f.meleeing <= 0) {
+    if (f.reloading > 0) cancelReload(f);
     f.slot = 1 - f.slot;
-    f.reloading = 0;
     f.swapping = 0.4;
     f.ads = 0;
     emit('swap', f);
     return;
   }
+  const trigger = w.auto ? c.fire : f.semiBuffer > 0;
   if (f.reloading > 0) {
-    f.reloading -= dt;
-    if (f.reloading <= 0) {
-      const n = Math.min(w.mag - slot.ammo, slot.reserve);
-      slot.ammo += n;
-      slot.reserve -= n;
+    // cancel it: sprint, knife, throw, or pull the trigger with rounds still in the mag
+    const shootBack = trigger && slot.ammo > 0 && !f.shieldUp && f.dodge <= 0;
+    if (f.sprinting || shootBack || c.melee || c.grenade) cancelReload(f);
+    else {
+      f.reloading -= dt;
+      feed(f, slot, w, Math.min(1, 1 - f.reloading / w.reload));
+      if (f.reloading <= 0) {
+        f.reloading = 0;
+        emit('reloaded', f);
+      }
     }
-  } else if ((f.reloadBuffer > 0 || slot.ammo === 0) && slot.ammo < w.mag && slot.reserve > 0 && f.cool <= 0 && f.swapping <= 0) {
+  } else if ((f.reloadBuffer > 0 || slot.ammo === 0) && slot.ammo < w.mag && slot.reserve > 0 && f.cool <= 0 && f.swapping <= 0 && !f.sprinting) {
     f.reloading = w.reload;
+    f.reloadNeed = Math.min(w.mag - slot.ammo, slot.reserve);
+    f.reloadDone = 0;
     emit('reload', f);
   }
 
@@ -54,11 +62,10 @@ export function updateWeapon(f, dt, time) {
     throwGrenade(f);
   }
 
-  const canAim = c.ads && f.reloading <= 0 && f.swapping <= 0 && f.meleeing <= 0 && !f.mantle && !f.sprinting;
+  const canAim = c.ads && !f.shieldUp && f.dodge <= 0 && f.reloading <= 0 && f.swapping <= 0 && f.meleeing <= 0 && !f.mantle && !f.sprinting;
   f.ads = clamp(f.ads + (canAim ? dt : -dt * 1.3) / w.adsTime, 0, 1);
 
-  const trigger = w.auto ? c.fire : f.semiBuffer > 0;
-  if (!trigger || f.cool > 0 || f.swapping > 0 || f.meleeing > 0 || f.sprintOut > 0 || f.mantle || f.sprinting) return;
+  if (!trigger || f.shieldUp || f.dodge > 0 || f.cool > 0 || f.swapping > 0 || f.meleeing > 0 || f.sprintOut > 0 || f.mantle || f.sprinting) return;
   if (slot.ammo <= 0) {
     if (slot.reserve <= 0) {
       f.cool = 0.3;
@@ -71,6 +78,37 @@ export function updateWeapon(f, dt, time) {
   slot.ammo--;
   f.cool = 60 / w.rpm;
   shoot(f, slot.id, w, time);
+}
+
+/**
+ * Rounds go in as the animation shows them going in: a magazine counts once it's slammed home (so cancelling
+ * the last bit, the bolt rack, keeps it), and the shotgun keeps every shell already loaded.
+ */
+function feed(f, slot, w, t) {
+  const loaded = slot.id === 'shotgun' ? Math.floor(clamp((t - 0.12) / 0.62, 0, 1) * f.reloadNeed + 1e-6) : t >= 0.56 ? f.reloadNeed : 0;
+  const add = Math.min(loaded - f.reloadDone, slot.reserve);
+  if (add > 0) {
+    slot.ammo += add;
+    slot.reserve -= add;
+    f.reloadDone += add;
+  }
+}
+function cancelReload(f) {
+  f.reloading = 0;
+  emit('reloadCancel', f);
+}
+
+/**
+ * How much of a hit gets through: rolling takes most of the sting out, and the lunchbox lid stops anything
+ * from the front (explosions still get some through).
+ */
+export function protect(t, amount, info) {
+  if (t.dodge > 0) amount *= DODGE.armor;
+  if (t.shieldUp && info.from) {
+    const toward = Math.atan2(-(info.from.x - t.pos.x), -(info.from.z - t.pos.z));
+    if (Math.abs(angleDiff(toward, t.yaw)) < 1.2) amount *= info.blast ? 0.4 : 0;
+  }
+  return amount;
 }
 
 const right = new V3(),
@@ -185,6 +223,8 @@ export function explode(point, radius, damage, owner, weapon) {
 export function hurt(target, amount, by, info = {}) {
   if (!target.alive || game.match?.over) return;
   if (game.time - target.spawnedAt < (target.broken ? 0.4 : 1.2) && target !== by) return; // spawn protection
+  amount = protect(target, amount, info);
+  if (amount <= 0) return emit('blocked', { target, by, ...info });
   if (game.net === 'client') {
     // show the hit right away, and let the host do the damage
     if (by !== game.me) return;

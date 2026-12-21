@@ -15,7 +15,7 @@ import { GUN_COLORS, WEAPONS } from '../game/weapons.js';
 import { fighterList, fighterOf, fromHost, fromPlayer, loadMatch, matchState, syncTick, wire } from './sync.js';
 import { TestPeer } from './test-peer.js';
 
-const PREFIX = 'sab2-'; // bump this when messages change, so old and new versions never meet
+const PREFIX = 'sab3-'; // bump this when messages change, so old and new versions never meet
 const PUBLIC_ROOMS = 6;
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 

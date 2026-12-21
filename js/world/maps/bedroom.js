@@ -32,6 +32,8 @@ export const bedroom = {
   ],
   // Domination: under the bed, inside the brick fort, on the desk
   flags: [{ id: 'A', x: -30.5, y: 0, z: -4.6 }, { id: 'B', x: -1.2, y: 0, z: 0 }, { id: 'C', x: 31.8, y: 10, z: 0.2 }],
+  // ammo crates: under the bed, on the desk, by the toy chest, by the door
+  crates: [[-25, 0, -21], [34, 10, -18], [-2, 0, -26], [-6, 0, 23]],
   chest: { x: 8, z: -25 }, // where you stand to use the toy chest
   // respawn spots, picked by how safe they are right now
   spawns: [

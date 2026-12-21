@@ -71,7 +71,8 @@ export function updateView(dt) {
     camera.rotation.set(
       clamp(me.pitch + me.recoilPitch, -1.55, 1.55) + (Math.random() - 0.5) * j,
       me.yaw + me.recoilYaw + (Math.random() - 0.5) * j,
-      (me.slide > 0 ? 0.05 : 0) + (Math.random() - 0.5) * j
+      (me.slide > 0 ? 0.05 : 0) + (Math.random() - 0.5) * j +
+        (me.dodge > 0 ? Math.sin((me.dodge / 0.34) * Math.PI) * 0.16 * -Math.sign(me.dodgeDir.x * Math.cos(me.yaw) - me.dodgeDir.z * Math.sin(me.yaw)) : 0)
     );
     return me;
   }

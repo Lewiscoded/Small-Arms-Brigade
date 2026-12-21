@@ -2,7 +2,7 @@
 
 **[Play it here](https://lewiscoded.github.io/Small-Arms-Brigade/)** (keyboard and mouse)
 
-*Version 0.2, now online.* A toy soldier first-person shooter built with three.js. Green and Tan fight it out in a kid's bedroom, about 2003.
+*Version 0.3: dodge, shield, ammo pickups.* A toy soldier first-person shooter built with three.js. Green and Tan fight it out in a kid's bedroom, about 2003.
 
 ## Play
 - **Play online:** jump into a public match. Bots hold empty spots until players show up.
@@ -27,6 +27,8 @@
 | Space | Jump, or climb a ledge you're facing |
 | R, Q or wheel | Reload, switch weapon |
 | G, V | Popper grenade, plastic knife |
+| Z | Dodge roll (less damage while rolling) |
+| X (hold) | Lunchbox lid shield: blocks shots from the front, reload behind it |
 | 3, 4, 5 | Scorestreaks |
 | Tab, Esc | Scoreboard, pause |
 
@@ -41,6 +43,11 @@
 | Snapcap | Pistol, carried by everyone | 1 |
 
 Gun colors unlock as you level up too. Progress is saved in your browser.
+
+## Staying alive
+- **Cancel a reload** by firing, sprinting or knifing. Once the new mag is in, it counts.
+- **Ammo boxes** drop from every soldier who goes down. **Ammo crates** (under the bed, on the desk, by the toy chest, by the door) refill you completely every 30 seconds.
+- **Dodge roll** and the **lunchbox lid** give you a way out when you're caught reloading.
 
 ## Scorestreaks
 Earn score without getting snapped. **300:** RC Car Bomb. **400:** Paper Plane UAV. **550:** Marble Strike.
@@ -63,6 +70,7 @@ js/game/
   bots.js             Bot AI and difficulty settings
   match.js            Modes, teams, spawns, winning, XP
   modes.js            Rules for Domination and Broken Toys
+  pickups.js          Ammo boxes and ammo crates
 js/net/
   net.js              Rooms, codes, public matches, taking over when the host leaves
   sync.js             Every message: what the host sends, what players ask for

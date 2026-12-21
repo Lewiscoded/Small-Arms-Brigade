@@ -66,6 +66,7 @@ addEventListener('keydown', (e) => {
     case 'KeyR': c.reload = true; break;
     case 'KeyG': c.grenade = true; break;
     case 'KeyV': c.melee = true; break;
+    case 'KeyZ': c.dodge = true; break;
     case 'KeyQ': c.swap = true; break;
     case 'KeyF': buy(me, 'gun'); break;
     case 'KeyE': buy(me, 'ammo'); break;
@@ -136,6 +137,7 @@ export function readInput(dt) {
   c.sprint = k('ShiftLeft', 'ShiftRight');
   if (!c.sprint) tac = false;
   c.tac = tac;
+  c.shield = k('KeyX');
   c.fire = !!(buttons & 1);
   c.ads = !!(buttons & 4);
 }

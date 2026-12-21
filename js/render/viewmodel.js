@@ -13,7 +13,7 @@ import { camera } from './renderer.js';
 import { gunInfo, gunMaterial, gunPieces } from './guns.js';
 import { plastic } from './materials.js';
 import { reloadPose } from './reload.js';
-import { limb, soldierMaterial } from './soldiers.js';
+import { lidMat, limb, paneMat, soldierMaterial } from './soldiers.js';
 
 const SCALE = 0.3;
 const rig = new THREE.Group();
@@ -43,6 +43,30 @@ const fist = (x, y, z) => new THREE.SphereGeometry(0.052, 16, 12).scale(1, 0.9, 
 const handR = new THREE.Mesh(mergeGeometries([limb([0.015, -0.045, 0.03], [0.17, -0.3, 0.42], 0.045, 0.065), fist(0.008, -0.03, 0.02)]));
 const handL = new THREE.Mesh(mergeGeometries([limb([-0.02, -0.03, 0], [-0.26, -0.3, 0.5], 0.043, 0.065), fist(-0.005, -0.01, 0)]));
 rig.add(handR, handL);
+
+// the lunchbox lid, held up on the left (sizes in arm lengths, like the rest of the rig)
+const lid = new THREE.Group();
+{
+  const frame = (w, h, x, y) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.03), lidMat);
+    m.position.set(x, y, 0);
+    lid.add(m);
+  };
+  frame(0.8, 0.09, 0, 0.32);
+  frame(0.8, 0.09, 0, -0.32);
+  frame(0.09, 0.73, 0.36, 0);
+  frame(0.09, 0.73, -0.36, 0);
+  const pane = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.56), paneMat);
+  lid.add(pane);
+  lid.visible = false;
+  lid.scale.setScalar(SCALE);
+  camera.add(lid);
+}
+let lidUp = 0, lidHit = 0;
+on('shot', ({ ends }) => {
+  const me = game.me;
+  if (me?.shieldUp && ends.some((e) => e.fighter === me)) lidHit = 1; // took one on the lid
+});
 const LEFT_HAND = { ar: -0.42, smg: -0.36, shotgun: -0.46, lmg: -0.4, sniper: -0.46, pistol: 0.0 };
 
 let kick = 0, flashT = 0, swayX = 0, swayY = 0, lastYaw = 0, lastPitch = 0, dip = 0;
@@ -135,6 +159,23 @@ export function updateViewmodel(f, dt, visible) {
     ry += t * 0.9;
   }
   if (f.mantle) y -= 0.35;
+
+  lidUp = lerp(lidUp, f.shieldUp ? 1 : 0, damp(16, dt));
+  lidHit = lerp(lidHit, 0, damp(10, dt));
+  lid.visible = lidUp > 0.02;
+  if (lid.visible) {
+    // gun drops down and right, the lid comes up across the left of the screen
+    y -= lidUp * 0.22;
+    x += lidUp * 0.06;
+    rx -= lidUp * 0.3;
+    lid.position.set(-0.085, -0.05 - (1 - lidUp) * 0.3, -0.3 + lidHit * 0.025);
+    lid.rotation.set(lidHit * 0.12, 0.3, 0.06);
+  }
+  if (f.dodge > 0) {
+    const t = Math.sin((f.dodge / 0.34) * Math.PI);
+    y -= t * 0.12;
+    rz += t * 0.4 * Math.sign(-(f.dodgeDir.x * Math.cos(f.yaw) - f.dodgeDir.z * Math.sin(f.yaw)) || 1);
+  }
 
   rig.position.set(x * SCALE, y * SCALE, z * SCALE);
   rig.rotation.set(rx, ry, rz);

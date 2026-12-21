@@ -51,6 +51,9 @@ const GEO = {
   // the left arm is its own piece, so it can reach for a new magazine. It hinges at the shoulder
   armL: mergeGeometries([limb([0, 0, 0], [-0.02, -0.23, -0.24], 0.08, 0.065), limb([-0.02, -0.23, -0.24], [0.25, -0.14, -0.55], 0.065, 0.05), ball(0.062, 0.27, -0.13, -0.57)]),
   mag: block(0.05, 0.17, 0.08, 0.27, -0.2, -0.57, 0.015),
+  // the lunchbox lid: red frame, a scratched clear window, and a strap
+  lid: mergeGeometries([block(0.74, 0.12, 0.05, 0, 0.42, 0, 0.02), block(0.74, 0.12, 0.05, 0, -0.42, 0, 0.02), block(0.12, 0.96, 0.05, 0.31, 0, 0, 0.02), block(0.12, 0.96, 0.05, -0.31, 0, 0, 0.02)]),
+  pane: block(0.52, 0.74, 0.02, 0, 0, 0, 0.005),
   eyes: mergeGeometries([ball(0.026, 0.05, 0.1, -0.115), ball(0.026, -0.05, 0.1, -0.115)]),
   head: mergeGeometries([
     ball(0.125, 0, 0.1, 0, 1.15), block(0.12, 0.07, 0.07, 0, 0.02, -0.08, 0.03), block(0.035, 0.045, 0.04, 0, 0.09, -0.135, 0.015),
@@ -64,6 +67,8 @@ const skins = {};
 export const soldierMaterial = (hex) => (skins[hex] ??= plastic(hex));
 
 /* ---------- building and posing ---------- */
+export const lidMat = plastic(0xd1352b);
+export const paneMat = new THREE.MeshStandardMaterial({ color: 0xbfe0ff, transparent: true, opacity: 0.32, roughness: 0.15, depthWrite: false });
 const eyeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff4a1c).multiplyScalar(2.5) });
 
 export function buildSoldier(color, gunId, gunColor, broken = false) {
@@ -89,6 +94,9 @@ export function buildSoldier(color, gunId, gunColor, broken = false) {
   const mag = part(GEO.mag, armL, 0, 0, 0, gunMaterial('charcoal', color));
   mag.visible = false;
   const gun = part(gunGeometry(gunId), body, 0.08, 0.37, -0.28, gunMaterial(gunColor, color));
+  const lid = part(GEO.lid, body, -0.05, 0.36, -0.46, lidMat);
+  lid.add(new THREE.Mesh(GEO.pane, paneMat));
+  lid.visible = false;
   if (broken) {
     // chewed, half melted, and not happy about it
     gun.visible = false;
@@ -98,7 +106,8 @@ export function buildSoldier(color, gunId, gunColor, broken = false) {
     if (Math.random() < 0.35) armL.visible = false;
     root.scale.setScalar(rand(0.92, 1.08));
   }
-  return { root, hips, thighL, thighR, shinL, shinR, body, armL, mag, head, gun, broken, gunId, color, gunColor, stride: 0, lean: 0, hipY: HIP };
+  const tilt = body.rotation.z;
+  return { root, hips, thighL, thighR, shinL, shinR, body, armL, mag, head, gun, lid, tilt, roll: 0, broken, gunId, color, gunColor, stride: 0, lean: 0, hipY: HIP };
 }
 
 /** pose: { crouch, slide, speed, stride, pitch, air, melee, reload } where reload runs from 0 to 1, or is null */
@@ -140,6 +149,18 @@ export function poseSoldier(s, pose, dt) {
   s.gun.rotation.z = -0.7 * on;
   s.gun.position.y = 0.37 + (0.08 + smack * 0.05) * on;
   s.head.rotation.x -= 0.45 * on;
+
+  // lid up: arm out in front, gun tucked down
+  s.lid.visible = !!pose.shield;
+  if (pose.shield) {
+    s.armL.rotation.x = -1.35;
+    s.gun.rotation.x = 0.7;
+    s.gun.position.y = 0.28;
+  }
+  // dodge roll: tuck low and lean into it
+  s.roll = lerp(s.roll, (pose.dodgeSide || 0) * 0.7, k);
+  s.body.rotation.z = s.tilt + s.roll;
+  if (pose.dodgeSide !== undefined) s.hips.position.y = s.hipY = lerp(s.hipY, 0.5, k);
   s.body.rotation.y += 0.28 * on;
 }
 
@@ -190,6 +211,8 @@ export function updateSoldiers(dt, hidden) {
       crouch: f.crouched, slide: f.slide > 0, speed: Math.hypot(f.vel.x, f.vel.z), stride: f.stride,
       pitch: f.pitch, air: !f.grounded, melee: f.meleeing > 0 ? f.meleeing : 0,
       reload: f.reloading > 0 ? 1 - f.reloading / WEAPONS[f.weapons[f.slot].id].reload : null,
+      shield: f.shieldUp,
+      dodgeSide: f.dodge > 0 ? -(f.dodgeDir.x * Math.cos(f.yaw) - f.dodgeDir.z * Math.sin(f.yaw)) || 0.001 : undefined,
     }, dt);
   }
   updateDebris(dt);
@@ -202,7 +225,7 @@ const wq = new THREE.Quaternion(), wp = new V3(), ws = new V3();
 function snapApart(s, f, from) {
   s.root.updateMatrixWorld(true);
   const away = from ? f.pos.clone().sub(from).setY(0).normalize() : new V3();
-  for (const part of [s.thighL, s.thighR, s.shinL, s.shinR, s.body, s.armL, s.head, s.gun]) {
+  for (const part of [s.thighL, s.thighR, s.shinL, s.shinR, s.body, s.armL, s.head, s.gun, s.lid]) {
     if (!part.visible) continue;
     const mesh = new THREE.Mesh(part.geometry, part.material);
     part.matrixWorld.decompose(wp, wq, ws);

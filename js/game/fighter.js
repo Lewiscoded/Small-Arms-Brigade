@@ -14,6 +14,10 @@ export const MOVE = {
   walk: 5.4, sprint: 7.9, tac: 9.6, crouch: 2.9, ads: 3.4,
   slide: 11.5, slideTime: 0.7, jump: 7.3, tacTime: 2.2,
 };
+/** Dodge roll: a quick burst any direction. You take a lot less damage while rolling. */
+export const DODGE = { speed: 13, time: 0.34, cool: 2.2, armor: 0.4 };
+/** Lunchbox lid: blocks bullets and knives from the front. Lasts 3 seconds, then needs to recharge. */
+export const SHIELD = { time: 3, recharge: 0.45, min: 0.6 };
 export const STAND = 1.8,
   CROUCH = 1.15;
 
@@ -22,6 +26,7 @@ export const newCmd = () => ({
   jump: false, crouch: false, crouchPressed: false, sprint: false, tac: false,
   fire: false, firePressed: false, ads: false, reload: false,
   swap: false, grenade: false, melee: false,
+  dodge: false, shield: false,
 });
 
 let nextId = 1;
@@ -37,6 +42,7 @@ export function createFighter({ id = nextId, name, team, isBot, owner = null, gu
     yaw: 0, pitch: 0, recoilPitch: 0, recoilYaw: 0,
     eye: 1.62, viewY: 0, // eye height, and a smoothed height so stairs don't jolt
     alive: false, hp: 100, hurtAt: -99, respawnAt: 0, spawnedAt: 0,
+    dodge: 0, dodgeCool: 0, dodgeDir: new V3(), shieldUp: false, shieldLeft: SHIELD.time, shieldLatch: false,
     sprinting: false, tacLeft: MOVE.tacTime, tacOn: false, crouched: false, slide: 0, slideDir: new V3(), mantle: null, stride: 0,
     weapons: [], slot: 0, cool: 0, reloading: 0, swapping: 0, meleeing: 0, ads: 0, bloom: 0, sprintOut: 0, semiBuffer: 0, reloadBuffer: 0, grenades: 1,
     kills: 0, deaths: 0, assists: 0, score: 0, life: 0, streaks: {}, damagers: new Map(),
@@ -55,7 +61,7 @@ export function spawnFighter(f, at, yaw, time) {
   Object.assign(f, {
     alive: true, hp: f.maxHp, height: STAND, eye: 1.62, viewY: at.y, spawnedAt: time, hurtAt: -99, grounded: true,
     slot: 0, cool: 0, reloading: 0, swapping: 0.35, meleeing: 0, ads: 0, bloom: 0, slide: 0, mantle: null, crouched: false,
-    sprinting: false, tacLeft: MOVE.tacTime, recoilPitch: 0, recoilYaw: 0, grenades: 1, life: 0,
+    sprinting: false, tacLeft: MOVE.tacTime, recoilPitch: 0, dodge: 0, dodgeCool: 0, shieldUp: false, shieldLeft: SHIELD.time, shieldLatch: false, recoilYaw: 0, grenades: 1, life: 0,
   });
   f.spawns++;
   f.damagers.clear();
@@ -77,7 +83,30 @@ export function stepFighter(f, dt, time) {
   } else {
     const gun = weaponOf(f);
     const forward = want > 0.1 ? (-Math.sin(f.yaw) * c.x - Math.cos(f.yaw) * c.z) / want : 0;
-    const busy = c.ads || c.fire || f.meleeing > 0;
+
+    // lunchbox lid: hold to raise it. Let go when it runs out before raising it again
+    if (!c.shield) f.shieldLatch = false;
+    const canShield = !f.broken && f.meleeing <= 0 && f.swapping <= 0 && f.dodge <= 0 && !f.shieldLatch;
+    const raise = c.shield && canShield && (f.shieldUp ? f.shieldLeft > 0 : f.shieldLeft > SHIELD.min);
+    if (raise && !f.shieldUp) emit('shield', f);
+    if (f.shieldUp && f.shieldLeft <= 0) f.shieldLatch = true;
+    f.shieldUp = raise;
+    f.shieldLeft = f.shieldUp ? f.shieldLeft - dt : Math.min(SHIELD.time, f.shieldLeft + dt * SHIELD.recharge);
+
+    // dodge roll: whichever way you're moving, or backwards
+    f.dodgeCool = Math.max(0, f.dodgeCool - dt);
+    if (c.dodge && f.dodgeCool <= 0 && f.grounded && f.slide <= 0 && !f.broken) {
+      if (want > 0.1) f.dodgeDir.set(c.x / want, 0, c.z / want);
+      else f.dodgeDir.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
+      f.dodge = DODGE.time;
+      f.dodgeCool = DODGE.cool;
+      f.shieldUp = false;
+      f.vel.y = 3;
+      f.grounded = false;
+      emit('dodge', f);
+    }
+    if (f.dodge > 0) f.dodge -= dt;
+    const busy = c.ads || c.fire || f.meleeing > 0 || f.shieldUp;
 
     // slide: crouch while sprinting
     if (c.crouchPressed && f.sprinting && f.grounded && f.slide <= 0) {
@@ -88,21 +117,25 @@ export function stepFighter(f, dt, time) {
     if (f.slide > 0) f.slide -= dt;
     const sliding = f.slide > 0;
 
-    const low = c.crouch || sliding;
+    const low = c.crouch || sliding || f.dodge > 0;
     if (low) f.crouched = true;
     else if (f.crouched && isClear(f.pos.x, f.pos.y + 0.6, f.pos.z, f.radius * 0.8, STAND - 0.6)) f.crouched = false;
     f.height = f.crouched ? CROUCH : STAND;
 
     const wasSprinting = f.sprinting;
-    f.sprinting = c.sprint && forward > 0.5 && want > 0.5 && !busy && !f.crouched && f.reloading <= 0;
+    f.sprinting = c.sprint && forward > 0.5 && want > 0.5 && !busy && !f.crouched && f.dodge <= 0; // sprinting cancels a reload, like COD
     if (wasSprinting && !f.sprinting) f.sprintOut = 0.12;
     f.tacOn = f.sprinting && c.tac && f.tacLeft > 0;
     f.tacLeft = f.tacOn ? f.tacLeft - dt : Math.min(MOVE.tacTime, f.tacLeft + dt * (f.sprinting ? 0.1 : 0.5));
 
     let speed = f.tacOn ? MOVE.tac : f.sprinting ? MOVE.sprint : f.crouched ? MOVE.crouch : lerp(MOVE.walk, MOVE.ads, f.ads);
-    speed *= gun.move * f.pace;
+    speed *= gun.move * f.pace * (f.shieldUp ? 0.75 : 1);
 
-    if (sliding) {
+    if (f.dodge > 0) {
+      const s = DODGE.speed * (0.45 + 0.55 * (f.dodge / DODGE.time));
+      f.vel.x = f.dodgeDir.x * s;
+      f.vel.z = f.dodgeDir.z * s;
+    } else if (sliding) {
       const s = MOVE.slide * (0.45 + 0.55 * (f.slide / MOVE.slideTime));
       f.vel.x = f.slideDir.x * s;
       f.vel.z = f.slideDir.z * s;
@@ -112,7 +145,7 @@ export function stepFighter(f, dt, time) {
       f.vel.z = lerp(f.vel.z, c.z * speed, grip);
     }
 
-    if (c.jump) {
+    if (c.jump && f.dodge <= 0) {
       const ledge = want > 0.1 ? findLedge(f, c.x / want, c.z / want) : null;
       if (ledge && ledge.y > f.pos.y + 0.56) {
         f.mantle = { t: 0, time: 0.22 + (ledge.y - f.pos.y) * 0.11, from: f.pos.clone(), to: ledge };
@@ -132,12 +165,12 @@ export function stepFighter(f, dt, time) {
     if (f.grounded && !sliding) f.stride += Math.hypot(f.vel.x, f.vel.z) * dt;
   }
 
-  f.eye = lerp(f.eye, f.slide > 0 ? 0.8 : f.crouched ? 1.02 : 1.62, damp(14, dt));
+  f.eye = lerp(f.eye, f.slide > 0 ? 0.8 : f.dodge > 0 ? 0.95 : f.crouched ? 1.02 : 1.62, damp(14, dt));
   f.viewY = Math.abs(f.pos.y - f.viewY) > 1.5 || !f.grounded ? f.pos.y : lerp(f.viewY, f.pos.y, damp(18, dt));
 
   if (game.net !== 'client') regen(f, dt, time);
   updateWeapon(f, dt, time);
-  c.firePressed = c.crouchPressed = c.reload = c.swap = c.grenade = c.melee = false;
+  c.firePressed = c.crouchPressed = c.reload = c.swap = c.grenade = c.melee = c.dodge = false;
 }
 
 /** Health comes back after a few quiet seconds. Not for broken toys. */

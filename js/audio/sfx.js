@@ -115,6 +115,20 @@ on('reload', (f) => {
     }, t * WEAPONS[id].reload * 1000);
 });
 on('swap', (f) => f === game.me && hiss(2200, 0.07, 0.15, { type: 'bandpass', q: 3 }));
+on('reloaded', (f) => f === game.me && [1320, 1760].forEach((n, i) => tone(n, n, 0.06, 0.18, { type: 'square', delay: i * 0.05 })));
+on('reloadCancel', (f) => f === game.me && hiss(1200, 0.06, 0.25, { type: 'bandpass', q: 2 }));
+on('dodge', (f) => hiss(1100, 0.3, 0.45, { pos: f === game.me ? null : f.pos }));
+on('shield', (f) => { hiss(2600, 0.06, 0.4, { type: 'bandpass', q: 3, pos: f === game.me ? null : f.pos }); tone(240, 180, 0.08, 0.3, { type: 'square', pos: f === game.me ? null : f.pos }); });
+on('blocked', ({ target, by }) => {
+  // the thock of a bullet off a plastic lid
+  const o = target === game.me ? {} : { pos: target.pos };
+  if (target === game.me || by === game.me) { tone(700, 300, 0.06, 0.45, { type: 'square', ...o }); hiss(3000, 0.05, 0.5, { type: 'bandpass', q: 4, ...o }); }
+});
+on('shot', ({ ends }) => {
+  const me = game.me;
+  if (me?.shieldUp && ends.some((e) => e.fighter === me)) tone(650, 280, 0.06, 0.5, { type: 'square' });
+});
+on('pickup', ({ f }) => f === game.me && [660, 880, 1100].forEach((n, i) => tone(n, n, 0.07, 0.2, { type: 'square', delay: i * 0.05 })));
 on('dry', (f) => f === game.me && hiss(4000, 0.03, 0.25, { type: 'bandpass', q: 5 }));
 on('melee', ({ f, hit }) => hiss(hit ? 900 : 1900, 0.16, 0.4, { type: 'bandpass', pos: f === game.me ? null : f.pos }));
 on('bounce', (p) => tone(520, 380, 0.05, 0.25, { type: 'square', pos: p.pos }));

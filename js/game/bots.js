@@ -8,6 +8,8 @@ import { findPath, nearestNode, nodes } from '../world/nav.js';
 import { isEnemy } from './combat.js';
 import { eyePos, weaponOf } from './fighter.js';
 import { modeGoal } from './modes.js';
+import { nearestCrate } from './pickups.js';
+import { WEAPONS } from './weapons.js';
 import { grenadesNear } from './projectiles.js';
 import { useStreak } from './streaks.js';
 
@@ -31,12 +33,14 @@ const COMFORT = { ar: 16, smg: 8, shotgun: 5, lmg: 18, sniper: 32, pistol: 10 };
 export const newBrain = () => ({
   target: null, seenFor: 0, lastSeen: null, lastSeenAt: -99, scanAt: 0, aimHead: false,
   path: null, at: 0, repathAt: 0, stuck: 0, spot: new V3(), strafe: 1, strafeAt: 0, errX: 0, errY: 0, errAt: 0, goalErrX: 0, goalErrY: 0,
-  burst: 0, streakAt: 0, crouchUntil: 0, scanYaw: 0,
+  burst: 0, streakAt: 0, dodgeWish: false, crouchUntil: 0, scanYaw: 0,
 });
 
 on('spawn', (f) => { f.brain = newBrain(); });
 on('hurt', ({ target, by }) => {
-  if (!target.isBot || !target.brain || by === target || target.brain.target) return;
+  if (!target.isBot || !target.brain || by === target) return;
+  if (Math.random() < 0.12 + SKILLS[target.skill].head * 0.6) target.brain.dodgeWish = true; // roll out of it
+  if (target.brain.target) return;
   target.brain.lastSeen = by.pos.clone(); // turn toward whoever shot them
   target.brain.lastSeenAt = game.time;
   target.brain.path = null;
@@ -73,6 +77,11 @@ function look(f, brain) {
 }
 
 function chooseGoal(f, brain) {
+  const left = f.weapons.reduce((n, s) => n + s.ammo + s.reserve, 0);
+  if (left < WEAPONS[f.weapons[0].id].mag) {
+    const crate = nearestCrate(f); // running dry
+    if (crate) return crate;
+  }
   const objective = modeGoal(f);
   if (objective) return objective;
   if (brain.lastSeen && game.time - brain.lastSeenAt < 6) {
@@ -100,7 +109,7 @@ export function thinkBot(f, dt) {
     skill = SKILLS[f.skill],
     now = game.time;
   c.x = c.z = 0;
-  c.jump = c.fire = c.ads = c.sprint = c.tac = false;
+  c.jump = c.fire = c.ads = c.sprint = c.tac = c.shield = false;
   c.crouch = now < brain.crouchUntil;
 
   if (now > brain.scanAt) look(f, brain);
@@ -181,7 +190,7 @@ export function thinkBot(f, dt) {
     if (chasing) yaw = Math.atan2(-(brain.lastSeen.x - f.pos.x), -(brain.lastSeen.z - f.pos.z));
     else yaw = far ? Math.atan2(-(far.x - f.pos.x), -(far.z - f.pos.z)) : f.yaw;
     pitch = far && !chasing ? clamp((far.y - f.pos.y) * 0.12, -0.4, 0.4) : 0;
-    c.sprint = !chasing;
+    c.sprint = !chasing && f.reloading <= 0 && ammo.ammo >= gun.mag * 0.4; // sprinting would cancel the reload
     if (ammo.ammo < gun.mag * 0.4) c.reload = true;
     if (f.streaks.uav && now > brain.streakAt) {
       brain.streakAt = now + 2;
@@ -192,6 +201,12 @@ export function thinkBot(f, dt) {
   if (f.slot === 0 && ammo.ammo === 0 && t && f.weapons[1].ammo > 0 && f.swapping <= 0) c.swap = true;
   else if (f.slot === 1 && !t && f.swapping <= 0 && f.weapons[0].ammo + f.weapons[0].reserve > 0) c.swap = true;
 
+  if (t) {
+    // reloading in a fight: hide behind the lid. Got hit: maybe roll
+    if (f.reloading > 0 && f.skill > 0 && f.pos.distanceTo(t.pos) > 4) c.shield = true;
+    if (brain.dodgeWish) c.dodge = true;
+  }
+  brain.dodgeWish = false;
   const nade = grenadesNear(f.pos, 4.5);
   if (nade) {
     const dx = f.pos.x - nade.pos.x, dz = f.pos.z - nade.pos.z, d = Math.hypot(dx, dz) || 1;
