@@ -123,7 +123,7 @@ export function stepFighter(f, dt, time) {
     f.height = f.crouched ? CROUCH : STAND;
 
     const wasSprinting = f.sprinting;
-    f.sprinting = c.sprint && forward > 0.5 && want > 0.5 && !busy && !f.crouched && f.dodge <= 0; // sprinting cancels a reload, like COD
+    f.sprinting = c.sprint && forward > 0.5 && want > 0.5 && !busy && !f.crouched && f.dodge <= 0; // you can reload on the run
     if (wasSprinting && !f.sprinting) f.sprintOut = 0.12;
     f.tacOn = f.sprinting && c.tac && f.tacLeft > 0;
     f.tacLeft = f.tacOn ? f.tacLeft - dt : Math.min(MOVE.tacTime, f.tacLeft + dt * (f.sprinting ? 0.1 : 0.5));

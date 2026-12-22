@@ -197,7 +197,7 @@ export function thinkBot(f, dt) {
     if (chasing) yaw = Math.atan2(-(brain.lastSeen.x - f.pos.x), -(brain.lastSeen.z - f.pos.z));
     else yaw = far ? Math.atan2(-(far.x - f.pos.x), -(far.z - f.pos.z)) : f.yaw;
     pitch = far && !chasing ? clamp((far.y - f.pos.y) * 0.12, -0.4, 0.4) : 0;
-    c.sprint = !chasing && f.reloading <= 0 && ammo.ammo >= gun.mag * 0.4; // sprinting would cancel the reload
+    c.sprint = !chasing;
     if (ammo.ammo < gun.mag * 0.4) c.reload = true;
     if (f.streaks.uav && now > brain.streakAt) {
       brain.streakAt = now + 2;

@@ -124,7 +124,8 @@ export function updateViewmodel(f, dt, visible) {
   let rx = kick * lerp(0.1, 0.012, aim), ry = hip * 0.04 + swayX * 1.4, rz = swayX * 1.2;
   y += Math.sin(game.time * 1.4) * 0.003;
 
-  rig.userData.run = lerp(rig.userData.run || 0, f.sprinting ? 1 : 0, damp(11, dt));
+  // running with the gun turned aside; less so while reloading, so you can see it
+  rig.userData.run = lerp(rig.userData.run || 0, f.sprinting ? (f.reloading > 0 ? 0.3 : 1) : 0, damp(11, dt));
   const run = rig.userData.run;
   x -= run * 0.1;
   y -= run * (f.tacOn ? -0.04 : 0.05);

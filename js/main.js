@@ -2,8 +2,8 @@
  * Entry point: builds the map, then runs the frame loop.
  */
 import { $ } from './core/util.js';
-import { game } from './core/state.js';
-import { applyQuality, renderFrame, renderer, useRoomLight } from './render/renderer.js';
+import { game, persist, save } from './core/state.js';
+import { QUALITY, applyQuality, renderFrame, renderer, useRoomLight } from './render/renderer.js';
 import { updateAtmosphere } from './render/atmosphere.js';
 import { bakeShade } from './render/materials.js';
 import { bedroom } from './world/maps/bedroom.js';
@@ -47,12 +47,46 @@ function update(dt) {
 
 let last = performance.now();
 let running = true;
+/**
+ * If High or Ultra can't keep up (under about 35 frames a second for a few seconds of play), step the
+ * graphics down once and say so. Picking a setting yourself turns this off.
+ */
+let slowFor = 0, avg = 1 / 60;
+const autoQuality = { off: false };
+addEventListener('click', (e) => e.target.closest?.('[data-do=quality]') && (autoQuality.off = true));
+function watchFrames(real) {
+  if (game.screen !== 'playing' || autoQuality.off || document.hidden) return (slowFor = 0);
+  avg += (real - avg) * 0.05;
+  slowFor = avg > 1 / 35 ? slowFor + real : 0;
+  const down = { ultra: 'high', high: 'medium' }[save.quality];
+  if (slowFor > 4 && down) {
+    save.quality = down;
+    persist();
+    applyQuality();
+    slowFor = 0;
+    avg = 1 / 60;
+    toast(`Graphics lowered to ${QUALITY[down].label} to keep it smooth. Change it in Settings.`);
+  }
+}
+function toast(text) {
+  const el = document.createElement('div');
+  el.textContent = text;
+  el.style.cssText = 'position:fixed;left:50%;top:18%;transform:translateX(-50%);z-index:20;padding:10px 16px;border-radius:8px;background:rgba(18,24,13,.85);color:#fff6df;font:600 18px/1.2 system-ui,sans-serif;pointer-events:none;transition:opacity .6s';
+  document.body.append(el);
+  setTimeout(() => (el.style.opacity = '0'), 4000);
+  setTimeout(() => el.remove(), 4800);
+}
+
 function frame(now) {
   if (!running) return;
   requestAnimationFrame(frame);
-  const dt = Math.min(0.07, Math.max(0.001, (now - last) / 1000));
+  const real = Math.min(0.25, Math.max(0.001, (now - last) / 1000));
   last = now;
-  const hurt = update(dt);
+  // on a slow frame, step the game in pieces so running and jumping keep real speed
+  const steps = Math.ceil(real / (1 / 30));
+  let hurt = 0;
+  for (let i = 0; i < steps; i++) hurt = update(real / steps);
+  watchFrames(real);
   renderFrame(hurt, game.me && !game.me.alive && game.screen === 'playing' ? 0.6 : 0);
 }
 

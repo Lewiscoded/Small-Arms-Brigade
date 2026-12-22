@@ -38,21 +38,25 @@ export function updateWeapon(f, dt, time) {
   }
   const trigger = w.auto ? c.fire : f.semiBuffer > 0 || f.burstLeft > 0;
   if (f.reloading > 0) {
-    // cancel it: sprint, knife, throw, or pull the trigger with rounds still in the mag
-    const shootBack = trigger && slot.ammo > 0 && !f.shieldUp && f.dodge <= 0;
-    if (f.sprinting || shootBack || c.melee || c.grenade) cancelReload(f);
+    // cancel it: knife, throw, or pull the trigger. You can keep running while you reload.
+    // Pulling the trigger after the new mag is in keeps it: you're shooting with it.
+    const shootBack = trigger && (slot.ammo > 0 || f.magIn) && !f.shieldUp && f.dodge <= 0;
+    if (shootBack && f.magIn) finishMag(f, slot);
+    if (shootBack || c.melee || c.grenade) cancelReload(f);
     else {
       f.reloading -= dt;
       feed(f, slot, w, Math.min(1, 1 - f.reloading / w.reload));
       if (f.reloading <= 0) {
         f.reloading = 0;
+        finishMag(f, slot);
         emit('reloaded', f);
       }
     }
-  } else if ((f.reloadBuffer > 0 || slot.ammo === 0) && slot.ammo < w.mag && slot.reserve > 0 && f.cool <= 0 && f.swapping <= 0 && !f.sprinting) {
+  } else if ((f.reloadBuffer > 0 || slot.ammo === 0) && slot.ammo < w.mag && slot.reserve > 0 && f.cool <= 0 && f.swapping <= 0) {
     f.reloading = w.reload;
     f.reloadNeed = Math.min(w.mag - slot.ammo, slot.reserve);
     f.reloadDone = 0;
+    f.magIn = false;
     emit('reload', f);
   }
 
@@ -95,7 +99,12 @@ export function updateWeapon(f, dt, time) {
  * the last bit, the bolt rack, keeps it), and the shotgun keeps every shell already loaded.
  */
 function feed(f, slot, w, t) {
-  const loaded = w.shells || slot.id === 'shotgun' ? Math.floor(clamp((t - 0.12) / 0.62, 0, 1) * f.reloadNeed + 1e-6) : t >= 0.56 ? f.reloadNeed : 0;
+  if (!(w.shells || slot.id === 'shotgun')) {
+    // a magazine counts when the reload finishes (or you fire with it, once it's in)
+    f.magIn = t >= 0.56;
+    return;
+  }
+  const loaded = Math.floor(clamp((t - 0.12) / 0.62, 0, 1) * f.reloadNeed + 1e-6);
   const add = Math.min(loaded - f.reloadDone, slot.reserve);
   if (add > 0) {
     slot.ammo += add;
@@ -103,8 +112,17 @@ function feed(f, slot, w, t) {
     f.reloadDone += add;
   }
 }
+function finishMag(f, slot) {
+  const w = WEAPONS[slot.id];
+  if (w.shells || slot.id === 'shotgun' || f.reloadDone > 0) return;
+  const add = Math.min(f.reloadNeed ?? 0, slot.reserve, w.mag - slot.ammo);
+  slot.ammo += add;
+  slot.reserve -= add;
+  f.reloadDone = add;
+}
 function cancelReload(f) {
   f.reloading = 0;
+  f.magIn = false;
   emit('reloadCancel', f);
 }
 
