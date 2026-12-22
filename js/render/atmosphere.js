@@ -52,14 +52,17 @@ const moteMat = new THREE.ShaderMaterial({
     void main(){ float d = length(gl_PointCoord - .5); float a = smoothstep(.5, .0, d) * vTw * .55; gl_FragColor = vec4(color * a, 1.); }`,
 });
 
-let motes = null, rays = [];
+// one set per map, each living in its map's group (so it hides with the map)
+const sets = [];
 
 /** panes: [[x0, x1, y0, y1], ...] on the wall at z. */
-export function sunbeams(panes, z) {
+export function sunbeams(panes, z, parent = group) {
   const d = sun.position.clone().sub(sun.target.position).normalize().negate(); // the way the light travels
   beamMat.uniforms.sunDir.value.copy(d);
   const pos = [], along = [], idx = [];
-  rays = [];
+  const rays = [];
+  const set = { rays, parent, motes: null, mesh: null };
+  sets.push(set);
   for (const [x0, x1, y0, y1] of panes) {
     const corners = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => new THREE.Vector3(x, y, z));
     const ends = corners.map((c) => c.clone().addScaledVector(d, c.y / -d.y));
@@ -81,15 +84,17 @@ export function sunbeams(panes, z) {
   mesh.layers.set(FX_LAYER);
   mesh.frustumCulled = false;
   mesh.renderOrder = 5;
-  group.add(mesh);
+  parent.add(mesh);
+  set.mesh = mesh;
   apply();
 }
 
-function buildMotes(n) {
-  if (motes) {
-    group.remove(motes);
-    motes.geometry.dispose();
-    motes = null;
+function buildMotes(set, n) {
+  const { rays } = set;
+  if (set.motes) {
+    set.parent.remove(set.motes);
+    set.motes.geometry.dispose();
+    set.motes = null;
   }
   if (!n || !rays.length) return;
   const pos = new Float32Array(n * 3), seed = new Float32Array(n);
@@ -104,16 +109,19 @@ function buildMotes(n) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('seed', new THREE.BufferAttribute(seed, 1));
-  motes = new THREE.Points(g, moteMat);
+  const motes = new THREE.Points(g, moteMat);
   motes.layers.set(FX_LAYER);
   motes.frustumCulled = false;
-  group.add(motes);
+  set.parent.add(motes);
+  set.motes = motes;
 }
 
 function apply() {
   const q = tier();
-  group.visible = q.beams;
-  buildMotes(q.motes);
+  for (const s of sets) {
+    s.mesh.visible = q.beams;
+    buildMotes(s, q.motes);
+  }
 }
 on('quality', apply);
 on('night', (dark) => color.value.set(dark ? 0x5d78c0 : 0xffd6a0));

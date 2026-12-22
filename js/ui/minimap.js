@@ -7,6 +7,7 @@ import { game } from '../core/state.js';
 import { colliders, ROOM } from '../world/collision.js';
 import { uavActive } from '../game/streaks.js';
 import { isEnemy } from '../game/combat.js';
+import { getMap } from '../game/match.js';
 
 const PX = 8; // map pixels per unit
 const ZOOM = 3.1; // screen pixels per unit
@@ -22,8 +23,10 @@ export function drawBaseMap() {
   x.fillRect(0, 0, base.width, base.height);
   x.translate(base.width / 2, base.height / 2);
   x.scale(PX, PX);
-  x.fillStyle = '#5a6a48';
-  x.fillRect(-13.5, -18.5, 27, 37);
+  for (const [mx, mz, w, d, color] of getMap()?.floorMarks ?? []) {
+    x.fillStyle = color;
+    x.fillRect(mx, mz, w, d);
+  }
   for (const c of [...colliders].sort((a, b) => a.y1 - b.y1)) {
     if (c.y1 < 0.5) continue;
     const over = c.y0 > 2;

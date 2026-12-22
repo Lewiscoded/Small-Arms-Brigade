@@ -4,6 +4,7 @@
 import { $, emit, escapeHtml, on } from '../core/util.js';
 import { game, levelInfo, persist, rankName, save } from '../core/state.js';
 import { EQUIPMENT, GUN_COLORS, MELEE, PRIMARIES, SECONDARIES, WEAPONS } from '../game/weapons.js';
+import { MAP_IDS, mapName } from '../world/maps/index.js';
 import { MODES, TEAMS, capacity, endMatch, startMatch } from '../game/match.js';
 import { SKILLS } from '../game/bots.js';
 import { QUALITY, applyQuality } from '../render/renderer.js';
@@ -34,6 +35,13 @@ function kitRow(title, key, table, level) {
   }).join('')}</div><p class="kit-about">${pick.blurb}${pick.level > level ? ' <em>Custom games only until you unlock it.</em>' : ''}</p>`;
 }
 
+/** Pick a map: each one, or Random. */
+function mapRow(current, attrs) {
+  return `<div class="row"><span>Map</span><div class="seg">${[['random', 'Random'], ...MAP_IDS.map((id) => [id, mapName(id)])]
+    .map(([id, name]) => `<button ${attrs(id)} class="${current === id ? 'on' : ''}">${name}</button>`)
+    .join('')}</div></div>`;
+}
+
 const PAGES = {
   main: () => `
     <nav>
@@ -55,7 +63,7 @@ const PAGES = {
     <div class="join"><input id="code" maxlength="4" placeholder="ABCD" value="${typed}" aria-label="Room code" autocomplete="off" spellcheck="false"><button data-do="join">Join</button></div>
     ${back()}`,
 
-  solo: () => `<h2>Play vs bots</h2><p>No connection needed. You still earn XP.</p>${modeButtons('quick')}${back()}`,
+  solo: () => `<h2>Play vs bots</h2><p>No connection needed. You still earn XP.</p>${mapRow(save.map ?? 'random', (id) => `data-do="soloMap" data-arg="${id}"`)}${modeButtons('quick')}${back()}`,
 
   lobby: () => {
     const r = net.room, host = isHost(), m = MODES[r.mode];
@@ -66,6 +74,7 @@ const PAGES = {
     const sizes = m.sizes.map((n) => [n, m.teams && !m.coop ? `${n}v${n}` : n]);
     return `<h2>${online() ? 'Custom lobby' : 'Custom game'}</h2>
       ${online() ? lobbyPanel() : `<p>Every gun is unlocked. Custom games don't earn XP.</p>`}
+      ${row('Map', 'map', [['random', 'Random'], ...MAP_IDS.map((id) => [id, mapName(id)])])}
       ${row('Mode', 'mode', Object.entries(MODES).map(([id, x]) => [id, x.name]))}
       ${row(m.coop ? 'Squad size' : m.teams ? 'Teams' : 'Soldiers', 'size', sizes)}
       ${m.limits.length ? row(`${m.unit[0].toUpperCase()}${m.unit.slice(1)} to win`, 'limit', m.limits.map((n) => [n, n])) : ''}
@@ -203,7 +212,8 @@ function begin(opts) {
 const botSkill = () => { const { level } = levelInfo(); return level < 3 ? 0 : level < 12 ? 1 : 2; };
 
 const ACTIONS = {
-  quick: (mode) => begin({ mode, skill: botSkill(), size: MODES[mode].size, minutes: 10 }),
+  quick: (mode) => begin({ mode, map: save.map ?? 'random', skill: botSkill(), size: MODES[mode].size, minutes: 10 }),
+  soloMap: (id) => { save.map = id; persist(); render(); },
   watch: () => begin({ mode: 'tdm', skill: 2, size: 6, minutes: 10, custom: true, spectate: true }),
   find: (mode) => findMatch(mode),
   join: () => joinRoom(typed),
@@ -230,7 +240,7 @@ const ACTIONS = {
   toggle: (arg) => { const [k, v] = arg.split(':'); save[k] = v === 'true'; persist(); render(); },
   opt: (arg) => {
     const [name, v] = arg.split(':');
-    const changes = { [name]: name === 'mode' ? v : name === 'bots' ? v === 'true' : Number(v) };
+    const changes = { [name]: name === 'mode' || name === 'map' ? v : name === 'bots' ? v === 'true' : Number(v) };
     if (name === 'mode') Object.assign(changes, { size: MODES[v].size, limit: MODES[v].limit });
     if (online() && capacity({ ...net.room, ...changes }) < net.roster.length) return chatLine('Too many players in the room for that');
     setRoom(changes);

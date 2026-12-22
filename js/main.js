@@ -5,15 +5,12 @@ import { $ } from './core/util.js';
 import { game, persist, save } from './core/state.js';
 import { QUALITY, applyQuality, renderFrame, renderer, useRoomLight } from './render/renderer.js';
 import { updateAtmosphere } from './render/atmosphere.js';
-import { bakeShade } from './render/materials.js';
-import { bedroom } from './world/maps/bedroom.js';
-import { buildNav } from './world/nav.js';
-import { setMap, stepMatch } from './game/match.js';
+import { useMap } from './world/maps/index.js';
+import { stepMatch } from './game/match.js';
 import { updateSoldiers } from './render/soldiers.js';
 import { updateViewmodel } from './render/viewmodel.js';
 import { updateFx } from './render/fx.js';
 import { updateView } from './render/view.js';
-import { drawBaseMap } from './ui/minimap.js';
 import { updateHud } from './ui/hud.js';
 import { readInput } from './ui/input.js';
 import { openMenu, updateMenus } from './ui/menu.js';
@@ -127,11 +124,7 @@ function keepTimeWhenHidden() {
 async function boot() {
   // posters, blocks and labels are painted with this font
   await Promise.race([document.fonts.load('40px "Black Ops One"'), new Promise((r) => setTimeout(r, 2500))]).catch(() => {});
-  bedroom.build();
-  bakeShade();
-  buildNav();
-  drawBaseMap();
-  setMap(bedroom);
+  useMap('bedroom');
   applyQuality();
   useRoomLight(true);
   openMenu();

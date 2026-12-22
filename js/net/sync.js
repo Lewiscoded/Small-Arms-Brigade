@@ -15,6 +15,7 @@ import { explode, hurt, isEnemy } from '../game/combat.js';
 import { createFighter, spawnFighter } from '../game/fighter.js';
 import { MODES, finish, removeFighter } from '../game/match.js';
 import { addMine, launchGrenade, launchMarble, launchShot, launchSmoke, mineWentOff } from '../game/projectiles.js';
+import { useMap } from '../world/maps/index.js';
 import { applyStreak, carPose, setCars, useStreak } from '../game/streaks.js';
 import { GUN_COLORS, MELEE, STREAKS, WEAPONS, cleanKit } from '../game/weapons.js';
 import { packPose, pushPose } from './proxy.js';
@@ -52,6 +53,7 @@ export function loadMatch(s) {
   const info = MODES[s.mode] ? MODES[s.mode] : MODES.tdm;
   game.time = Number(s.time) || 0;
   const { fighters, time, ...m } = s;
+  useMap(typeof s.map === 'string' ? s.map : 'bedroom');
   game.match = { ...m, info, over: null };
   game.spectating = false;
   setFighters(fighters);

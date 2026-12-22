@@ -13,6 +13,7 @@ import { BOT_NAMES, thinkBot } from './bots.js';
 import { createFighter, spawnFighter, stepFighter } from './fighter.js';
 import { isEnemy } from './combat.js';
 import { addBrokenToys, setupMode, stepMode, thinkBrokenToy } from './modes.js';
+import { pickMap, useMap } from '../world/maps/index.js';
 import { clearProjectiles, updateProjectiles } from './projectiles.js';
 import { updatePickups } from './pickups.js';
 import { clearStreaks, rc, updateStreaks } from './streaks.js';
@@ -51,13 +52,15 @@ export const myKit = (custom) => cleanKit(save, custom ? 99 : levelInfo().level)
  */
 export function startMatch(opts) {
   endMatch();
+  const mapId = pickMap(opts.map); // 'random' or anything unknown picks one
+  useMap(mapId);
   const mode = MODES[opts.mode];
   const players = opts.players ?? (opts.spectate ? [] : [{ owner: game.myId, name: save.name, team: null, gun: myGun(opts.custom), ...myKit(opts.custom), gunColor: save.color }]);
   game.match = {
     mode: opts.mode, info: mode, skill: opts.skill, size: opts.size, minutes: opts.minutes, bots: opts.bots !== false, custom: !!opts.custom,
     limit: opts.limit ?? mode.limit,
     startsAt: game.time + 3, endsAt: mode.coop ? 1e9 : game.time + 3 + opts.minutes * 60,
-    scores: [0, 0], over: null, firstBlood: false,
+    scores: [0, 0], over: null, firstBlood: false, map: mapId,
   };
   game.spectating = !!opts.spectate;
   setupMode(game.match);

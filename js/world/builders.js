@@ -13,6 +13,11 @@ import { addCollider } from './collision.js';
 
 const batches = new Map();
 
+/** Where finished pieces go: each map builds into its own group, so it can be hidden when not in use. */
+let target = scene;
+export const setTarget = (g) => (target = g);
+export const currentGroup = () => target;
+
 /** Texture coordinates from size, so wood grain and cloth keep the same scale on every piece. */
 function tileUVs(geo, scale) {
   geo.computeBoundingBox();
@@ -158,7 +163,7 @@ export function picture(texture, at, [w, h], rot = [0, 0, 0], glow = 0) {
   mesh.position.set(...at);
   mesh.rotation.set(rot[0], rot[1], rot[2], 'YXZ');
   mesh.receiveShadow = true;
-  scene.add(mesh);
+  target.add(mesh);
   return mesh;
 }
 
@@ -180,7 +185,7 @@ export function finish() {
     mesh.castShadow = o.cast && !o.glow; // walls don't cast, or they'd block the sun
     mesh.receiveShadow = true;
     mesh.matrixAutoUpdate = false;
-    scene.add(mesh);
+    target.add(mesh);
   }
   batches.clear();
 }

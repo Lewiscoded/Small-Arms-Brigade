@@ -2,7 +2,7 @@
 
 **[Play it here](https://lewiscoded.github.io/Small-Arms-Brigade/)** (keyboard and mouse)
 
-*Version 0.4: graphics overhaul, 10 new guns, melee and equipment choices.* A toy soldier first-person shooter built with three.js. Green and Tan fight it out in a kid's bedroom, about 2003.
+*Version 0.5: new map, Dollhouse Drive.* A toy soldier first-person shooter built with three.js. Green and Tan fight it out in a kid's bedroom, about 2003.
 
 ## Play
 - **Play online:** jump into a public match. Bots hold empty spots until players show up.
@@ -16,6 +16,14 @@
 | Free-for-All | 8 (12 in custom) | First to 20 kills |
 | Domination | Up to 6v6 | Hold flags A, B and C. First to 150 |
 | Broken Toys | Up to 4, co-op | Survive waves at night. Spend points at the toy chest (F and E) |
+
+## Maps
+| Map | What's there |
+|---|---|
+| The Bedroom | A 2003 kid's bedroom: under the bed, the brick fort on the road rug, the desk and the TV corner |
+| Dollhouse Drive | A playroom toy street: a wooden dollhouse with an upstairs, a plastic playhouse with a roof deck, a cardboard-box fort, a block fire station and a roundabout in the middle |
+
+Pick one in Play vs bots or the custom lobby, or leave it on Random. Public matches pick at random.
 
 ## Controls
 | Key | Action |

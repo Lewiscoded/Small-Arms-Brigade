@@ -109,8 +109,11 @@ on('clear', () => setNight(false));
  * the plastic picks up the rug's colors.
  */
 const captured = {};
+let roomKey = '';
+/** Which map's room light to use (each map is photographed once, by day and by night). */
+export const setRoomKey = (k) => (roomKey = k);
 export function captureRoom() {
-  const key = night ? 'night' : 'day';
+  const key = roomKey + (night ? ':night' : ':day');
   if (captured[key]) return captured[key];
   const hidden = camera.children.filter((c) => c.visible);
   hidden.forEach((c) => (c.visible = false));
@@ -134,7 +137,7 @@ export function useRoomLight(ready = roomReady) {
   roomReady = ready;
   if (!ready) return;
   // the low setting skips the capture for night (it's a few hundred milliseconds on slow machines)
-  scene.environment = tier().post || !night ? captureRoom() : captured.day ?? studio;
+  scene.environment = tier().post || !night ? captureRoom() : captured[roomKey + ':day'] ?? studio;
   emit('envChanged');
 }
 

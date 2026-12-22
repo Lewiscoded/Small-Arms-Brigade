@@ -147,6 +147,9 @@ const moldGrain = () =>
     x.drawImage(x.canvas, 0, 0);
   });
 
+export const getShade = () => shade.shadeTex.value;
+export const setShade = (t) => (shade.shadeTex.value = t);
+
 export function bakeShade() {
   const nx = 42, ny = 12, nz = 32, cell = 2;
   // which 1-unit cubes are solid?

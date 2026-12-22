@@ -15,7 +15,7 @@ import { PICTURES, getTexture, rugTexture } from '../../render/textures.js';
 import { mat } from '../../render/materials.js';
 import { sunbeams } from '../../render/atmosphere.js';
 import { addCollider, ROOM } from '../collision.js';
-import { book, bookStairs, box, brick, can, finish, log, picture, piece, ramp } from '../builders.js';
+import { book, bookStairs, box, brick, can, currentGroup, finish, log, picture, piece, ramp } from '../builders.js';
 
 const PI = Math.PI;
 const WOOD = 0xb98350,
@@ -24,7 +24,10 @@ const WOOD = 0xb98350,
   INK = 0x2a2c31;
 
 export const bedroom = {
+  id: 'bedroom',
   name: 'The Bedroom',
+  // drawn under everything on the minimap: the rug
+  floorMarks: [[-13.5, -18.5, 27, 37, '#5a6a48']],
   build,
   // where each team starts a match: [x, z] ranges
   bases: [
@@ -199,7 +202,7 @@ function underBed() {
   beam.position.set(-27, 2.4, 2);
   const cool = new THREE.PointLight(0x9cc4ff, 16, 20, 1.7);
   cool.position.set(-32, 3.5, -13);
-  scene.add(beam, cool);
+  currentGroup().add(beam, cool);
 }
 
 /* ---------- middle lane ---------- */
@@ -213,7 +216,7 @@ function rug() {
   m.rotation.x = -PI / 2;
   m.position.set(0, 0.07, 0);
   m.receiveShadow = true;
-  scene.add(m);
+  currentGroup().add(m);
   box([0, 0, 0], [27.4, 0.06, 37.4], 0x8c2a20, { solid: false, tex: 'cloth', rough: 1 });
 }
 
@@ -412,7 +415,7 @@ function desk() {
   brick([27, 10, -11.5], 2, 2, 0x2c6fd0);
   const lamp = new THREE.PointLight(0xff7ab8, 40, 16, 1.8);
   lamp.position.set(36, 14, -13);
-  scene.add(lamp);
+  currentGroup().add(lamp);
 
   // desk chair out in the lane
   can([18, 0, -5], 0.7, 8, 0x6d7278, { metal: 0.7, rough: 0.35 });
@@ -439,7 +442,7 @@ function tvCorner() {
   picture(PICTURES.tv(), [31.52, 9.9, 24], [8.2, 6.2], [0, -PI / 2, 0], 1.15);
   const glow = new THREE.PointLight(0x9a8cff, 50, 18, 1.8);
   glow.position.set(28, 9, 24);
-  scene.add(glow);
+  currentGroup().add(glow);
   // console on top of the stand, controller on the floor
   box([27.2, 5, 28], [3.6, 1, 3], 0xb9bec6, { round: 0.15, rough: 0.35 });
   can([27.2, 6, 28], 1.1, 0.12, 0x7d828a, { solid: false });

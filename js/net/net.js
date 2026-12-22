@@ -24,7 +24,7 @@ export const net = {
   code: '', // 4 letters, or pub-mode-number
   isPublic: false,
   roster: [], // [{ id, name, level, team, gun, color, ping, order, host }]
-  room: { mode: 'tdm', skill: 1, size: 6, limit: 75, minutes: 10, bots: true }, // what the host picked
+  room: { mode: 'tdm', skill: 1, size: 6, limit: 75, minutes: 10, bots: true, map: 'random' }, // what the host picked
   phase: 'lobby', // lobby | match | results
   lost: false, // looking for a new host
   nextAt: 0, // public rooms: when the next match starts

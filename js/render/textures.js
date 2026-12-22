@@ -99,6 +99,41 @@ const TILES = {
       x.stroke();
     }
   },
+  // interlocking foam play-mat tiles, two by two, each its own color with a letter pressed in
+  foam: (x, w, h) => {
+    const colors = ['#e2483a', '#2f7fd6', '#f2c230', '#3aa75a'];
+    const n = 2, t = w / n;
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++) {
+        x.fillStyle = colors[(i + j * 2) % 4];
+        x.fillRect(i * t, j * t, t, t);
+        x.fillStyle = 'rgba(255,255,255,.18)';
+        x.font = `700 ${t * 0.55}px Arial, sans-serif`;
+        x.textAlign = 'center';
+        x.textBaseline = 'middle';
+        x.fillText('ABCD'[(i + j * 2) % 4], i * t + t / 2, j * t + t / 2);
+        // the puzzle edge: a dark seam with tabs
+        x.strokeStyle = 'rgba(0,0,0,.35)';
+        x.lineWidth = 3;
+        x.beginPath();
+        for (let k = 0; k <= 4; k++) {
+          const p = (k / 4) * t;
+          x.lineTo(i * t + p, j * t + (k % 2 ? 10 : 0));
+        }
+        x.stroke();
+        x.beginPath();
+        for (let k = 0; k <= 4; k++) {
+          const p = (k / 4) * t;
+          x.lineTo(i * t + (k % 2 ? 10 : 0), j * t + p);
+        }
+        x.stroke();
+      }
+    // speckle: foam is full of tiny dimples
+    for (let k = 0; k < 4000; k++) {
+      x.fillStyle = `rgba(0,0,0,${Math.random() * 0.08})`;
+      x.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5);
+    }
+  },
   cloth: (x, w, h) => {
     grain(x, w, h, 226, 26);
     x.fillStyle = 'rgba(0,0,0,.06)';

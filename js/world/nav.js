@@ -75,6 +75,14 @@ function keepMainland() {
   kept.forEach((n, i) => { n.id = i; nodes.push(n); });
 }
 
+/** Each map keeps its own graph; these swap it in and out. */
+export const saveNav = () => ({ list: [...nodes], columns });
+export function loadNav(s) {
+  nodes.length = 0;
+  nodes.push(...s.list);
+  columns = s.columns;
+}
+
 export function nearestNode(p) {
   const ci = Math.floor(p.x + ROOM.x),
     cj = Math.floor(p.z + ROOM.z);
