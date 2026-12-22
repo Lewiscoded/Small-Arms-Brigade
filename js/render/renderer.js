@@ -26,6 +26,7 @@ import { save } from '../core/state.js';
  * motes  dust specks floating in the sunbeams
  */
 export const QUALITY = {
+  potato: { label: 'Potato', post: false, shadow: 0, ratio: 0.5, ao: 0, dof: false, motes: 0, beams: false, plain: true },
   low: { label: 'Low', post: false, shadow: 1024, ratio: 1, ao: 0, dof: false, motes: 0, beams: false },
   medium: { label: 'Medium', post: true, shadow: 2048, ratio: 1.25, ao: 0, dof: false, motes: 140, beams: true },
   high: { label: 'High', post: true, shadow: 4096, ratio: 1.5, ao: 0.5, dof: true, motes: 280, beams: true },
@@ -229,7 +230,9 @@ function setupPost(q) {
 
 export function applyQuality() {
   const q = tier();
-  if (sun.shadow.mapSize.x !== q.shadow) {
+  sun.castShadow = q.shadow > 0;
+  plainMaterials(!!q.plain);
+  if (q.shadow && sun.shadow.mapSize.x !== q.shadow) {
     sun.shadow.mapSize.set(q.shadow, q.shadow);
     sun.shadow.map?.dispose();
     sun.shadow.map = null;
@@ -239,9 +242,38 @@ export function applyQuality() {
   resize();
 }
 
+/**
+ * Potato: every material loses its clear coat, scuffs and bumps (each a whole extra lighting pass).
+ * What it had is kept, so going back up restores it.
+ */
+let plain = false;
+function plainMaterials(on) {
+  plain = on;
+  const seen = new Set();
+  scene.traverse((o) => {
+    for (const m of [o.material].flat()) {
+      if (!m || seen.has(m)) continue;
+      seen.add(m);
+      if (on && !m.userData.full) {
+        m.userData.full = { clearcoat: m.clearcoat, bumpMap: m.bumpMap, roughnessMap: m.roughnessMap };
+        if (m.clearcoat) m.clearcoat = 0;
+        m.bumpMap = m.roughnessMap = null;
+        m.needsUpdate = true;
+      } else if (!on && m.userData.full) {
+        Object.assign(m, m.userData.full);
+        delete m.userData.full;
+        m.needsUpdate = true;
+      }
+    }
+  });
+}
+// soldiers and guns made after the setting changed
+on('matchStart', () => plain && setTimeout(() => plainMaterials(true), 0));
+on('spawn', () => plain && plainMaterials(true));
+
 export function resize() {
   const q = tier();
-  renderer.setPixelRatio(Math.min(devicePixelRatio, q.ratio));
+  renderer.setPixelRatio(q.ratio < 1 ? q.ratio : Math.min(devicePixelRatio, q.ratio));
   renderer.setSize(innerWidth, innerHeight);
   composer?.setPixelRatio(renderer.getPixelRatio());
   composer?.setSize(innerWidth, innerHeight);

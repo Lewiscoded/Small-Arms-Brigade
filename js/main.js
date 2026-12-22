@@ -58,7 +58,7 @@ function watchFrames(real) {
   if (game.screen !== 'playing' || autoQuality.off || document.hidden) return (slowFor = 0);
   avg += (real - avg) * Math.min(1, real * 4); // a running average over about a quarter of a second
   slowFor = avg > 1 / 35 ? slowFor + real : 0;
-  const down = { ultra: 'high', high: 'medium', medium: 'low' }[save.quality];
+  const down = { ultra: 'high', high: 'medium', medium: 'low', low: 'potato' }[save.quality];
   if (slowFor > 2.5 && down) {
     save.quality = down;
     persist();
