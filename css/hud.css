@@ -124,9 +124,8 @@
 #clickin b { font: 400 clamp(30px, 5vw, 54px)/1 var(--title); color: var(--sticker); }
 
 /* Reloading, done big: a ring around the crosshair, the word under it, and the ammo counter goes dim */
-#reloadRing { width: 104px; height: 104px; margin: -52px; }
-#reloadRing::before { -webkit-mask: radial-gradient(circle, transparent 40px, #000 41px); mask: radial-gradient(circle, transparent 40px, #000 41px); }
-#reloadRing span { top: calc(100% + 8px); font-size: 26px; letter-spacing: 0.04em; animation: fought 0.4s infinite alternate; }
+#reloadRing { width: 40px; height: 40px; margin: -20px; }
+#reloadRing::before { -webkit-mask: radial-gradient(circle, transparent 16px, #000 17px); mask: radial-gradient(circle, transparent 16px, #000 17px); }
 #ammo.reloading #mag { opacity: 0.25; }
 #ammo.pulse #mag { animation: pop 0.3s ease-out; color: #9cf27a; }
 #flash { left: 50%; top: calc(50% + 86px); transform: translateX(-50%); font: 400 30px/1 var(--title); white-space: nowrap; opacity: 0; }

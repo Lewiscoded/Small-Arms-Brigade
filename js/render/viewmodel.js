@@ -141,13 +141,17 @@ export function updateViewmodel(f, dt, visible) {
   slide.position.z = id === 'pistol' ? Math.min(1, kick * 1.6) * 0.06 : id === 'soaker' ? -Math.min(1, kick * 8) * 0.05 : 0;
   shell.visible = false;
   if (f.reloading > 0) {
-    const p = reloadPose(id, 1 - f.reloading / w.reload, rest);
-    x += p.gun.x;
-    y += p.gun.y;
-    z += p.gun.z;
-    rx += p.gun.rx;
-    ry += p.gun.ry;
-    rz += p.gun.rz;
+    const t = 1 - f.reloading / w.reload;
+    const p = reloadPose(id, t, rest);
+    // keep the gun low and to the right so it doesn't cover the middle of the screen:
+    // a softer version of the keyframed swing, pushed down and away
+    const k = 0.5, out = Math.sin(Math.min(1, t / 0.15, (1 - t) / 0.15) * Math.PI * 0.5);
+    x += p.gun.x * k + out * 0.06;
+    y += p.gun.y * k - out * 0.045;
+    z += p.gun.z * k - out * 0.04;
+    rx += p.gun.rx * k;
+    ry += p.gun.ry * k;
+    rz += p.gun.rz * k;
     handL.position.set(p.hand[0], p.hand[1], p.hand[2] + rest);
     if (p.mag) {
       mag.position.set(...p.mag.off);
