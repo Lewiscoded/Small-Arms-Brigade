@@ -22,7 +22,7 @@
 |---|---|
 | WASD, mouse | Move, look |
 | Left / right click | Fire / aim |
-| Shift | Sprint. Double tap for a tactical sprint |
+| Shift | Tap to sprint (or hold, in Settings). Double tap for a tactical sprint |
 | C | Crouch. Press while sprinting to slide |
 | Space | Jump, or climb a ledge you're facing |
 | R, Q or wheel | Reload, switch weapon |

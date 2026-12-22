@@ -146,20 +146,27 @@ export function stepFighter(f, dt, time) {
       f.vel.z = lerp(f.vel.z, c.z * speed, grip);
     }
 
-    if (c.jump && f.dodge <= 0) {
+    // forgiving jumps: a press counts for a moment before you land, and just after you leave an edge
+    if (c.jump && !f.jumpHeld) f.jumpBuffer = 0.15;
+    f.jumpHeld = c.jump;
+    f.jumpBuffer = Math.max(0, (f.jumpBuffer ?? 0) - dt);
+    f.coyote = f.grounded ? 0.12 : Math.max(0, (f.coyote ?? 0) - dt);
+    if ((c.jump || f.jumpBuffer > 0) && f.dodge <= 0) {
       const ledge = want > 0.1 ? findLedge(f, c.x / want, c.z / want) : null;
       if (ledge && ledge.y > f.pos.y + 0.56) {
         f.mantle = { t: 0, time: 0.22 + (ledge.y - f.pos.y) * 0.11, from: f.pos.clone(), to: ledge };
         f.slide = 0;
         emit('mantle', f);
-      } else if (f.grounded && !f.jumped) {
+      } else if ((f.grounded || f.coyote > 0) && !f.jumped && f.vel.y <= 0.5) {
         f.vel.y = MOVE.jump;
         f.grounded = false;
+        f.coyote = f.jumpBuffer = 0;
         f.slide = 0;
         f.jumped = true;
         emit('jump', f);
       }
-    } else f.jumped = false;
+    }
+    if (!c.jump) f.jumped = false;
 
     if (!f.mantle) moveBody(f, dt);
     if (f.landed > 4) emit('land', f);

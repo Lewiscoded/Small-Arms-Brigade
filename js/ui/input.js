@@ -19,6 +19,7 @@ let buttons = 0,
   mouseX = 0, mouseY = 0,
   lastShift = -9,
   tac = false,
+  sprintOn = false, // toggle sprint: on until you stop running forward
   everLocked = false;
 export let loose = false; // playing without mouse lock
 
@@ -40,6 +41,7 @@ export function lockMouse() {
 }
 export function freeMouse() {
   held.clear();
+  sprintOn = false;
   tapped.clear();
   buttons = 0;
   if (document.pointerLockElement) document.exitPointerLock();
@@ -62,9 +64,11 @@ addEventListener('keydown', (e) => {
   if (!playing()) return;
   const me = game.me, c = me.cmd;
   switch (e.code) {
-    case 'ShiftLeft': // double tap for a tactical sprint
+    case 'ShiftLeft': // tap to sprint (or hold, in Settings); double tap for a tactical sprint
+    case 'ShiftRight':
       tac = game.time - lastShift < 0.32;
       lastShift = game.time;
+      sprintOn = true;
       break;
     case 'KeyC': c.crouchPressed = true; break;
     case 'KeyR': c.reload = true; break;
@@ -138,7 +142,10 @@ export function readInput(dt) {
   c.z = (-q * fwd - s * side) / len;
   c.jump = k('Space');
   c.crouch = k('KeyC');
-  c.sprint = k('ShiftLeft', 'ShiftRight');
+  // toggle sprint ends when you stop running forward, aim or shoot. Then only W has to be held when you
+  // press Space, which matters on keyboards that can't take W, Shift and Space at once
+  if (fwd <= 0 || buttons & 5) sprintOn = false;
+  c.sprint = save.sprintMode === 'hold' ? k('ShiftLeft', 'ShiftRight') : sprintOn || k('ShiftLeft', 'ShiftRight');
   if (!c.sprint) tac = false;
   c.tac = tac;
   c.shield = k('KeyX');

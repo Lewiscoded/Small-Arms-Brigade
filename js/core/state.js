@@ -22,6 +22,7 @@ export const save = {
   equip: 'grenade',
   color: 'team',
   sens: 1,
+  sprintMode: 'toggle', // or 'hold'
   fov: 80,
   volume: 0.7,
   quality: matchMedia('(pointer: coarse)').matches ? 'low' : 'high',
