@@ -111,34 +111,21 @@ on('score', ({ f, points, label }) => {
   setTimeout(() => el.remove(), 1700);
 });
 let hurtLevel = 0;
-/** A quick word in the middle of the screen. */
-let flashTimer = 0;
-function flash(text, cls = '') {
-  const el = $('flash');
-  el.textContent = text;
-  el.className = cls;
-  replay(el, 'on');
-  clearTimeout(flashTimer);
-  flashTimer = setTimeout(() => el.classList.remove('on'), 900);
-}
 on('reloaded', (f) => {
   if (f !== game.me) return;
-  flash('Reloaded', 'good');
   replay($('ammo'), 'pulse');
 });
-on('reloadCancel', (f) => f === game.me && flash('Reload cancelled', 'meh'));
 on('blocked', ({ target, by }) => {
   if (by === game.me && target !== by) {
     const h = $('hitmark');
     h.className = 'blocked';
     replay(h, 'on');
   }
-  if (target === game.me) flash('Blocked', 'meh');
 });
 on('pickup', ({ f, kind }) => {
   if (f !== game.me) return;
   const el = document.createElement('div');
-  el.innerHTML = `<b>${kind === 'crate' ? 'Full ammo' : '+ Ammo'}</b> ${kind === 'crate' ? 'Ammo crate' : 'Picked up'}`;
+  el.innerHTML = `<b>${kind === 'crate' ? 'Full ammo' : '+ Ammo'}</b>`;
   $('points').append(el);
   setTimeout(() => el.remove(), 1700);
   replay($('ammo'), 'pulse');
@@ -162,21 +149,21 @@ on('hurt', ({ target, by, head, killed, from }) => {
   }
 });
 const USED = { rc: 'RC car bomb', uav: 'Paper plane UAV', marbles: 'Marble strike' };
-on('streakReady', ({ f, streak }) => f === game.me && banner(`${streak.name} ready`, `Press ${streak.key}`));
+on('streakReady', ({ f, streak }) => f === game.me && banner(`${streak.name} ready`));
 on('streakUsed', ({ f, id }) => {
-  if (!game.me || f === game.me) return banner(USED[id], game.me ? (id === 'rc' ? 'WASD to drive, click to blow it up' : 'On the way') : f.name);
+  if (!game.me || f === game.me) return banner(USED[id], game.me ? '' : f.name);
   if (id === 'rc') return;
   const enemy = isEnemy(game.me, f);
-  banner(enemy ? `Enemy ${USED[id].toLowerCase()}` : USED[id], enemy ? (id === 'marbles' ? 'Get under something!' : 'They can see you') : `Called in by ${f.name}`, enemy);
+  banner(enemy ? `Enemy ${USED[id].toLowerCase()}` : USED[id], enemy ? '' : f.name, enemy);
 });
 on('flagTaken', ({ id, team }) => {
   const ours = game.me?.team === team;
   banner(`${game.me ? (ours ? 'We' : 'They') : TEAMS[team].name} took ${id}`, '', !!game.me && !ours);
 });
 on('flagLost', ({ id, team }) => game.me?.team === team && banner(`We're losing ${id}`, '', true));
-on('waveStart', ({ wave }) => banner(`Wave ${Number(wave)}`, wave === 1 ? 'Something is moving under the bed…' : 'Here they come', true));
-on('waveDone', ({ wave }) => banner(`Wave ${Number(wave)} cleared`, 'Ammo topped up. Catch your breath'));
-on('bought', ({ f, what }) => f === game.me && banner(what === 'gun' ? WEAPONS[f.weapons[0].id].name : 'Ammo topped up', what === 'gun' ? 'Fresh from the toy chest' : ''));
+on('waveStart', ({ wave }) => banner(`Wave ${Number(wave)}`, '', true));
+on('waveDone', ({ wave }) => banner(`Wave ${Number(wave)} cleared`));
+on('bought', ({ f, what }) => f === game.me && banner(what === 'gun' ? WEAPONS[f.weapons[0].id].name : '+ Ammo'));
 on('chat', (text) => chatLine(text));
 let bannerTimer = 0;
 export function banner(title, sub = '', bad = false) {
@@ -227,7 +214,7 @@ export function updateHud(dt) {
   // 3, 2, 1
   const count = Math.ceil(m.startsAt - game.time);
   show('countdown', count > 0);
-  if (count > 0) set('countdown', `<b>${count}</b><span>${m.info.name}</span><small>${coop ? 'Stick together. Don\'t let them touch you' : m.info.teams ? (me ? `You're ${TEAMS[me.team].name}. ` : '') + `First to ${m.limit} ${m.info.unit}` : `First to ${m.limit} kills. Everyone's an enemy`}</small>`);
+  if (count > 0) set('countdown', `<b>${count}</b><span>${m.info.name}</span><small>${coop ? '' : `First to ${m.limit} ${m.info.teams ? m.info.unit : 'kills'}`}</small>`);
   if (count !== lastCount && !m.over) {
     if (count >= 0 && count < 4) uiCount(count === 0);
     lastCount = count;
@@ -238,7 +225,7 @@ export function updateHud(dt) {
 
   show('board', scoreboardHeld() && !m.over);
   if (scoreboardHeld()) set('board', boardHtml());
-  if (game.spectating && watched()) set('spectate', `Watching <b style="color:${cssColor(watched())}">${escapeHtml(watched().name)}</b><small>Tap or click to switch</small>`);
+  if (game.spectating && watched()) set('spectate', `Watching <b style="color:${cssColor(watched())}">${escapeHtml(watched().name)}</b>`);
 
   updateTags();
   if (!me) return 0;
@@ -268,9 +255,10 @@ export function updateHud(dt) {
   if (reloading) $('reloadRing').style.setProperty('--v', 1 - me.reloading / w.reload);
   $('ammo').classList.toggle('reloading', reloading);
   const empty = slot.ammo + slot.reserve === 0;
-  show('reloadHint', alive && me.reloading <= 0 && slot.ammo <= w.mag * 0.2 && !rc);
-  $('reloadHint').classList.toggle('urgent', slot.ammo === 0);
-  set('reloadHint', empty ? 'Out of ammo: grab an ammo box or crate, or press Q' : slot.reserve ? (slot.ammo === 0 ? 'Empty! Press R' : 'Press R to reload') : 'Last mag: find an ammo box');
+  // only worth saying when there's nothing left to reload
+  show('reloadHint', alive && empty && !rc);
+  $('reloadHint').classList.toggle('urgent', empty);
+  set('reloadHint', 'No ammo');
   // can you roll, and how much lid is left
   $('dodgeKey').classList.toggle('cool', me.dodgeCool > 0);
   $('lidKey').classList.toggle('cool', !me.shieldUp && me.shieldLeft < SHIELD.min);

@@ -52,7 +52,8 @@ export function updateWeapon(f, dt, time) {
         emit('reloaded', f);
       }
     }
-  } else if ((f.reloadBuffer > 0 || slot.ammo === 0) && slot.ammo < w.mag && slot.reserve > 0 && f.cool <= 0 && f.swapping <= 0) {
+  } else if ((f.reloadBuffer > 0 || slot.ammo === 0) && slot.ammo < w.mag && slot.reserve > 0 && f.swapping <= 0 && (f.cool <= 0 || (slot.ammo === 0 && 60 / w.rpm - f.cool > 0.25))) {
+    // empty: the reload starts on its own a moment after the last shot, whatever the gun
     f.reloading = w.reload;
     f.reloadNeed = Math.min(w.mag - slot.ammo, slot.reserve);
     f.reloadDone = 0;

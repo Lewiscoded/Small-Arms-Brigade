@@ -128,7 +128,6 @@
 #reloadRing::before { -webkit-mask: radial-gradient(circle, transparent 40px, #000 41px); mask: radial-gradient(circle, transparent 40px, #000 41px); }
 #reloadRing span { top: calc(100% + 8px); font-size: 26px; letter-spacing: 0.04em; animation: fought 0.4s infinite alternate; }
 #ammo.reloading #mag { opacity: 0.25; }
-#ammo.reloading::after { content: 'RELOADING'; position: absolute; right: 0; bottom: 100%; font: 400 18px/1 var(--title); color: var(--sticker); }
 #ammo.pulse #mag { animation: pop 0.3s ease-out; color: #9cf27a; }
 #flash { left: 50%; top: calc(50% + 86px); transform: translateX(-50%); font: 400 30px/1 var(--title); white-space: nowrap; opacity: 0; }
 #flash.on { animation: pop 0.15s ease-out, fade 0.4s 0.5s forwards; opacity: 1; }

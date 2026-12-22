@@ -65,7 +65,7 @@ function watchFrames(real) {
     applyQuality();
     slowFor = 0;
     avg = 1 / 60;
-    toast(`Graphics lowered to ${QUALITY[down].label} to keep it smooth. Change it in Settings.`);
+    toast(`Graphics: ${QUALITY[down].label}`);
   }
 }
 function toast(text) {
