@@ -56,10 +56,10 @@ const autoQuality = { off: false };
 addEventListener('click', (e) => e.target.closest?.('[data-do=quality]') && (autoQuality.off = true));
 function watchFrames(real) {
   if (game.screen !== 'playing' || autoQuality.off || document.hidden) return (slowFor = 0);
-  avg += (real - avg) * 0.05;
+  avg += (real - avg) * Math.min(1, real * 4); // a running average over about a quarter of a second
   slowFor = avg > 1 / 35 ? slowFor + real : 0;
-  const down = { ultra: 'high', high: 'medium' }[save.quality];
-  if (slowFor > 4 && down) {
+  const down = { ultra: 'high', high: 'medium', medium: 'low' }[save.quality];
+  if (slowFor > 2.5 && down) {
     save.quality = down;
     persist();
     applyQuality();
@@ -68,6 +68,23 @@ function watchFrames(real) {
     toast(`Graphics: ${QUALITY[down].label}`);
   }
 }
+/** Frames a second, in the corner, when it's switched on in Settings. */
+let fpsEl = null, fpsT = 0, fpsN = 0;
+function showFps(raw) {
+  if (!save.fps) return fpsEl && (fpsEl.remove(), (fpsEl = null));
+  if (!fpsEl) {
+    fpsEl = document.createElement('div');
+    fpsEl.style.cssText = 'position:fixed;right:8px;top:6px;z-index:30;color:#fff6df;font:600 14px/1 system-ui,sans-serif;text-shadow:0 1px 2px #000;pointer-events:none';
+    document.body.append(fpsEl);
+  }
+  fpsT += raw;
+  fpsN++;
+  if (fpsT > 0.5) {
+    fpsEl.textContent = `${Math.round(fpsN / fpsT)} FPS`;
+    fpsT = fpsN = 0;
+  }
+}
+
 function toast(text) {
   const el = document.createElement('div');
   el.textContent = text;
@@ -80,13 +97,15 @@ function toast(text) {
 function frame(now) {
   if (!running) return;
   requestAnimationFrame(frame);
-  const real = Math.min(0.25, Math.max(0.001, (now - last) / 1000));
+  const raw = (now - last) / 1000;
+  const real = Math.min(0.25, Math.max(0.001, raw));
   last = now;
   // on a slow frame, step the game in pieces so running and jumping keep real speed
   const steps = Math.ceil(real / (1 / 30));
   let hurt = 0;
   for (let i = 0; i < steps; i++) hurt = update(real / steps);
-  watchFrames(real);
+  watchFrames(Math.min(raw, 2));
+  showFps(raw);
   renderFrame(hurt, game.me && !game.me.alive && game.screen === 'playing' ? 0.6 : 0);
 }
 

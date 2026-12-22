@@ -111,6 +111,7 @@ const PAGES = {
     <div class="row"><span>Graphics</span><div class="seg">${Object.entries(QUALITY).map(([q, v]) => `<button data-do="quality" data-arg="${q}" class="${save.quality === q ? 'on' : ''}">${v.label}</button>`).join('')}</div></div>
     <p class="hint">${{ low: 'Fastest. No post effects.', medium: 'Bloom, film grade and sunbeams.', high: 'Adds ambient occlusion and the close-up lens blur.', ultra: 'Everything at full resolution. For strong graphics cards.' }[save.quality] ?? ''}</p>
     <div class="row"><span>Lens blur</span><div class="seg">${[true, false].map((v) => `<button data-do="toggle" data-arg="lens:${v}" class="${(save.lens !== false) === v ? 'on' : ''}">${v ? 'On' : 'Off'}</button>`).join('')}</div></div>
+    <div class="row"><span>Show FPS</span><div class="seg">${[true, false].map((v) => `<button data-do="toggle" data-arg="fps:${v}" class="${!!save.fps === v ? 'on' : ''}">${v ? 'On' : 'Off'}</button>`).join('')}</div></div>
     <div class="row"><span>Film grain</span><div class="seg">${[true, false].map((v) => `<button data-do="toggle" data-arg="grain:${v}" class="${(save.grain !== false) === v ? 'on' : ''}">${v ? 'On' : 'Off'}</button>`).join('')}</div></div>
     ${back(home())}`,
 

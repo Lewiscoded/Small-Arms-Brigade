@@ -13,6 +13,8 @@ import { renderer } from '../render/renderer.js';
 
 const canvas = renderer.domElement;
 const held = new Set();
+// keys pressed since the last frame: a quick tap counts even if it's let go before the frame comes round
+const tapped = new Set();
 let buttons = 0,
   mouseX = 0, mouseY = 0,
   lastShift = -9,
@@ -38,6 +40,7 @@ export function lockMouse() {
 }
 export function freeMouse() {
   held.clear();
+  tapped.clear();
   buttons = 0;
   if (document.pointerLockElement) document.exitPointerLock();
 }
@@ -55,6 +58,7 @@ addEventListener('keydown', (e) => {
   if (['Tab', 'Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
   held.add(e.code);
+  tapped.add(e.code);
   if (!playing()) return;
   const me = game.me, c = me.cmd;
   switch (e.code) {
@@ -114,7 +118,7 @@ export function readInput(dt) {
   const me = game.me;
   if (!me) return;
   const c = me.cmd;
-  const k = (...codes) => codes.some((code) => held.has(code));
+  const k = (...codes) => codes.some((code) => held.has(code) || tapped.has(code));
   const fwd = (k('KeyW', 'ArrowUp') ? 1 : 0) - (k('KeyS', 'ArrowDown') ? 1 : 0),
     side = (k('KeyD', 'ArrowRight') ? 1 : 0) - (k('KeyA', 'ArrowLeft') ? 1 : 0);
 
@@ -140,4 +144,5 @@ export function readInput(dt) {
   c.shield = k('KeyX');
   c.fire = !!(buttons & 1);
   c.ads = !!(buttons & 4);
+  tapped.clear();
 }
