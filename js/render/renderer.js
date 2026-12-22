@@ -26,7 +26,7 @@ import { save } from '../core/state.js';
  * motes  dust specks floating in the sunbeams
  */
 export const QUALITY = {
-  potato: { label: 'Potato', post: false, shadow: 0, ratio: 0.5, ao: 0, dof: false, motes: 0, beams: false, plain: true },
+  potato: { label: 'Potato', post: false, shadow: 0, ratio: 1, ao: 0, dof: false, motes: 0, beams: false, plain: true },
   low: { label: 'Low', post: false, shadow: 1024, ratio: 1, ao: 0, dof: false, motes: 0, beams: false },
   medium: { label: 'Medium', post: true, shadow: 2048, ratio: 1.25, ao: 0, dof: false, motes: 140, beams: true },
   high: { label: 'High', post: true, shadow: 4096, ratio: 1.5, ao: 0.5, dof: true, motes: 280, beams: true },
