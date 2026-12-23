@@ -1,2 +1,0 @@
-Small Arms Brigade v0.1 (commit 7494b78), kept here to test sprint + jump against the first version.
-The live game is at the folder above this one. The version saved before this test is tagged v0.5-saved.
