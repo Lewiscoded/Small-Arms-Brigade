@@ -248,12 +248,24 @@ function melee(f) {
   f.reloading = 0;
   const dir = aimDir(f),
     from = eyePos(f);
-  let hit = null;
+  // lunge: an enemy a couple of steps away and roughly in front gets closed on and hit, like COD
+  const lunge = f.broken ? 0 : 2.2;
+  let hit = null, best = Infinity;
   for (const t of game.fighters) {
     if (!t.alive || !isEnemy(f, t)) continue;
     const to = eyePos(t).sub(from);
     const d = to.length();
-    if (d < reach && to.normalize().dot(dir) > 0.6 && canSee(from, eyePos(t))) hit = t;
+    const cone = d < reach ? 0.6 : 0.82; // further away, you have to be aiming closer to them
+    if (d < reach + lunge && d < best && to.normalize().dot(dir) > cone && canSee(from, eyePos(t))) {
+      hit = t;
+      best = d;
+    }
+  }
+  if (hit && best > reach * 0.7) {
+    // dash in: most of the gap in about a tenth of a second
+    const to = hit.pos.clone().sub(f.pos).setY(0);
+    const gap = Math.max(0, to.length() - 1.1);
+    f.lunge = { dir: to.normalize(), speed: gap / 0.12, t: 0.12 };
   }
   emit('melee', { f, hit });
   if (hit) hurt(hit, damage, f, { weapon: name, from });

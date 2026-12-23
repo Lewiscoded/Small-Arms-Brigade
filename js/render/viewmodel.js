@@ -76,7 +76,17 @@ const KICK = { ar: 0.45, smg: 0.32, shotgun: 1.3, lmg: 0.5, sniper: 1.4, pistol:
 // melee weapons come up in the left hand for the swing
 const blade = new THREE.Mesh();
 blade.visible = false;
-rig.add(blade);
+blade.scale.setScalar(SCALE * 1.8);
+camera.add(blade);
+// a pale streak that follows the edge through the cut
+const streak = new THREE.Mesh(
+  new THREE.RingGeometry(0.2, 0.235, 32, 1, 0, Math.PI * 0.7),
+  new THREE.MeshBasicMaterial({ color: 0xfff6df, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }),
+);
+streak.position.set(0, -0.1, -0.42);
+streak.rotation.set(-1.2, 0, 2.1);
+streak.layers.set(FX_LAYER);
+camera.add(streak);
 
 let kick = 0, flashT = 0, swayX = 0, swayY = 0, lastYaw = 0, lastPitch = 0, dip = 0;
 on('shot', ({ f, id }) => {
@@ -168,18 +178,29 @@ export function updateViewmodel(f, dt, visible) {
     rx -= clamp(f.swapping / 0.4, 0, 1) * 0.6;
   }
   blade.visible = f.meleeing > 0 && f.slash && !!MELEE[f.melee];
+  if (!blade.visible) streak.material.opacity = 0;
   if (blade.visible) {
     // the gun dips out of the way and the left hand slashes across
     const m = MELEE[f.melee], k = 1 - clamp(f.meleeing / m.time, 0, 1);
-    const out = Math.sin(clamp(k / 0.85, 0, 1) * Math.PI);
-    y -= out * 0.22;
-    rx -= out * 0.35;
+    // the gun drops away to the right while the blade comes up from the left and slashes across
+    const out = Math.sin(clamp(k / 0.9, 0, 1) * Math.PI);
+    y -= out * 0.3;
+    x += out * 0.08;
+    rx -= out * 0.5;
     blade.geometry = bladeGeometry(f.melee);
     blade.material = gun.material;
-    const swing = (k - 0.4) * 2.6; // right to left
-    blade.position.set(-0.05 - swing * 0.22 - x, -0.12 + out * 0.08 - y + out * 0.22, -0.32 - out * 0.22 - z);
-    blade.rotation.set(rx * -1 - 0.25 + out * 0.2, -0.4 + swing * 0.9, -0.6 + out * 0.3);
-    handL.position.set(blade.position.x + 0.02, blade.position.y - 0.02, blade.position.z + 0.1);
+    const raise = clamp(k / 0.25, 0, 1); // wind-up
+    const cut = clamp((k - 0.25) / 0.35, 0, 1); // the slash itself
+    const ease = cut * cut * (3 - 2 * cut);
+    const back = clamp((k - 0.7) / 0.3, 0, 1); // tuck it away
+    blade.position.set(
+      lerp(-0.16, 0.12, ease) - back * 0.1,
+      lerp(-0.2, -0.05, raise) - ease * 0.06 - back * 0.15,
+      -0.34 - Math.sin(cut * Math.PI) * 0.08,
+    );
+    blade.rotation.set(-0.35 + ease * 0.25, lerp(0.9, -0.9, ease), lerp(-0.9, 0.6, ease));
+    streak.material.opacity = Math.sin(cut * Math.PI) * 0.55;
+    streak.rotation.z = 2.1 - ease * 0.6;
   } else if (f.meleeing > 0) {
     const t = Math.sin(clamp(f.meleeing / 0.5, 0, 1) * Math.PI);
     z -= t * 0.3;

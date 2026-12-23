@@ -42,17 +42,6 @@ function mapRow(current, attrs) {
     .join('')}</div></div>`;
 }
 
-/* The key test in Settings: lights up whatever keys the browser is actually getting. */
-const KEYTEST = { KeyW: 'W', KeyA: 'A', KeyS: 'S', KeyD: 'D', ShiftLeft: 'Shift', ShiftRight: 'Shift', CapsLock: 'Caps', Space: 'Space', KeyC: 'C' };
-for (const type of ['keydown', 'keyup'])
-  addEventListener(type, (e) => {
-    const key = KEYTEST[e.code];
-    const el = key && document.querySelector(`#keytest kbd[data-key="${key}"]`);
-    if (!el) return;
-    if (e.code === 'Space') e.preventDefault();
-    el.classList.toggle('lit', type === 'keydown');
-  });
-
 const PAGES = {
   main: () => `
     <nav>
@@ -134,8 +123,6 @@ const PAGES = {
     <div class="row"><span>Sprint</span><div class="seg">${[['auto', 'Automatic'], ['toggle', 'Tap Shift'], ['hold', 'Hold Shift']].map(([v, t]) => `<button data-do="sprint" data-arg="${v}" class="${(save.sprintMode ?? 'auto') === v ? 'on' : ''}">${t}</button>`).join('')}</div></div>
     <div class="row"><span>Sprint key</span><div class="seg">${[['shift', 'Shift'], ['caps', 'Caps Lock']].map(([v, t]) => `<button data-do="sprintKey" data-arg="${v}" class="${(save.sprintKey ?? 'shift') === v ? 'on' : ''}">${t}</button>`).join('')}</div></div>
     <div class="row"><span>Show keys in game</span><div class="seg">${[true, false].map((v) => `<button data-do="toggle" data-arg="showKeys:${v}" class="${!!save.showKeys === v ? 'on' : ''}">${v ? 'On' : 'Off'}</button>`).join('')}</div></div>
-    <div class="row"><span>Key test</span><div id="keytest" class="keytest">${['W', 'A', 'S', 'D', 'Shift', 'Caps', 'Space', 'C'].map((k) => `<kbd data-key="${k}">${k}</kbd>`).join('')}</div></div>
-    <p class="hint">Hold W, Shift and Space together. If Space doesn't light up, your keyboard can't send that combination, and Automatic sprint gets around it.</p>
     <div class="row"><span>Show FPS</span><div class="seg">${[true, false].map((v) => `<button data-do="toggle" data-arg="fps:${v}" class="${!!save.fps === v ? 'on' : ''}">${v ? 'On' : 'Off'}</button>`).join('')}</div></div>
     <div class="row"><span>Film grain</span><div class="seg">${[true, false].map((v) => `<button data-do="toggle" data-arg="grain:${v}" class="${(save.grain !== false) === v ? 'on' : ''}">${v ? 'On' : 'Off'}</button>`).join('')}</div></div>
     ${back(home())}`,

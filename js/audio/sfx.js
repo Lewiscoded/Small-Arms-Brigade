@@ -148,7 +148,14 @@ on('shot', ({ ends }) => {
 });
 on('pickup', ({ f }) => f === game.me && [660, 880, 1100].forEach((n, i) => tone(n, n, 0.07, 0.2, { type: 'square', delay: i * 0.05 })));
 on('dry', (f) => f === game.me && hiss(4000, 0.03, 0.25, { type: 'bandpass', q: 5 }));
-on('melee', ({ f, hit }) => hiss(hit ? 900 : 1900, 0.16, 0.4, { type: 'bandpass', pos: f === game.me ? null : f.pos }));
+on('melee', ({ f, hit }) => {
+  const o = { pos: f === game.me ? null : f.pos };
+  hiss(2400, 0.14, 0.55, { type: 'bandpass', q: 1.2, ...o }); // swish
+  if (hit) {
+    tone(320, 90, 0.12, 0.8, { type: 'square', delay: 0.07, ...o }); // thwack
+    hiss(700, 0.08, 0.7, { type: 'lowpass', delay: 0.07, ...o });
+  }
+});
 on('bounce', (p) => tone(520, 380, 0.05, 0.25, { type: 'square', pos: p.pos }));
 on('throw', (f) => hiss(1500, 0.15, 0.2, { type: 'bandpass', pos: f === game.me ? null : f.pos }));
 on('slide', (f) => hiss(900, 0.5, 0.35, { pos: f === game.me ? null : f.pos }));

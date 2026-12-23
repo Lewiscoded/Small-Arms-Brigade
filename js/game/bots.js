@@ -160,6 +160,8 @@ export function thinkBot(f, dt) {
     }
 
     c.ads = dist > 7 && gun.pellets === 1 && !gun.stream;
+    // up close, knife them (sometimes; better bots more often)
+    if (dist < 3.6 && f.meleeing <= 0 && Math.random() < 0.05 + f.skill * 0.04) c.melee = true;
     const off = Math.abs(angleDiff(yaw, f.yaw));
     const close = Math.atan2(0.5, dist) + 0.02;
     if (brain.seenFor > skill.react && off < close && (!c.ads || f.ads > 0.8 || dist < 12)) {

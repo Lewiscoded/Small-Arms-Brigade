@@ -132,7 +132,16 @@ export function stepFighter(f, dt, time) {
     f.soaked = Math.max(0, f.soaked - dt);
     speed *= gun.move * f.pace * (f.shieldUp ? 0.75 : 1) * (f.soaked > 0 ? 0.68 : 1); // soaked: heavy and slow
 
-    if (f.dodge > 0) {
+    if (f.lunge) {
+      // a melee lunge carries you into the target
+      f.vel.x = f.lunge.dir.x * f.lunge.speed;
+      f.vel.z = f.lunge.dir.z * f.lunge.speed;
+      if ((f.lunge.t -= dt) <= 0) {
+        f.vel.x *= 0.15;
+        f.vel.z *= 0.15;
+        f.lunge = null;
+      }
+    } else if (f.dodge > 0) {
       const s = DODGE.speed * (0.45 + 0.55 * (f.dodge / DODGE.time));
       f.vel.x = f.dodgeDir.x * s;
       f.vel.z = f.dodgeDir.z * s;
