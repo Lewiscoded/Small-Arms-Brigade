@@ -1,0 +1,150 @@
+/**
+ * One soldier: creating them and moving them.
+ *
+ * Players and bots are driven the same way, by a `cmd` object saying what they want to do this step. Online
+ * play can send the same object over the network, so nothing in here cares where it came from.
+ */
+import { V3, clamp, damp, dirFrom, emit, lerp } from '../core/util.js';
+import { findLedge, isClear, moveBody } from '../world/collision.js';
+import { WEAPONS } from './weapons.js';
+import { updateWeapon } from './combat.js';
+
+export const MOVE = {
+  walk: 5.4, sprint: 7.9, tac: 9.6, crouch: 2.9, ads: 3.4,
+  slide: 11.5, slideTime: 0.7, jump: 7.3, tacTime: 2.2,
+};
+export const STAND = 1.8,
+  CROUCH = 1.15;
+
+export const newCmd = () => ({
+  x: 0, z: 0, yaw: 0, pitch: 0, // where to go (world direction, length 0-1) and where to look
+  jump: false, crouch: false, crouchPressed: false, sprint: false, tac: false,
+  fire: false, firePressed: false, ads: false, reload: false,
+  swap: false, grenade: false, melee: false,
+});
+
+let nextId = 1;
+export function createFighter({ name, team, isBot, gun = 'ar', color, gunColor = 'team', skill = 1 }) {
+  return {
+    id: nextId++, name, team, isBot, color, gun, gunColor, skill,
+    pos: new V3(), vel: new V3(), radius: 0.4, height: STAND, grounded: true, landed: 0,
+    yaw: 0, pitch: 0, recoilPitch: 0, recoilYaw: 0,
+    eye: 1.62, viewY: 0, // eye height, and a smoothed height so stairs don't jolt
+    alive: false, hp: 100, hurtAt: -99, respawnAt: 0, spawnedAt: 0,
+    sprinting: false, tacLeft: MOVE.tacTime, tacOn: false, crouched: false, slide: 0, slideDir: new V3(), mantle: null, stride: 0,
+    weapons: [], slot: 0, cool: 0, reloading: 0, swapping: 0, meleeing: 0, ads: 0, bloom: 0, sprintOut: 0, semiBuffer: 0, reloadBuffer: 0, grenades: 1,
+    kills: 0, deaths: 0, assists: 0, score: 0, life: 0, streaks: {}, damagers: new Map(),
+    pingAt: -99, // last time a gunshot gave away their position
+    cmd: newCmd(),
+  };
+}
+
+export const weaponOf = (f) => WEAPONS[f.weapons[f.slot].id];
+
+export function spawnFighter(f, at, yaw, time) {
+  f.pos.copy(at);
+  f.vel.set(0, 0, 0);
+  f.yaw = f.cmd.yaw = yaw;
+  f.pitch = f.cmd.pitch = 0;
+  Object.assign(f, {
+    alive: true, hp: 100, height: STAND, eye: 1.62, viewY: at.y, spawnedAt: time, hurtAt: -99, grounded: true,
+    slot: 0, cool: 0, reloading: 0, swapping: 0.35, meleeing: 0, ads: 0, bloom: 0, slide: 0, mantle: null, crouched: false,
+    sprinting: false, tacLeft: MOVE.tacTime, recoilPitch: 0, recoilYaw: 0, grenades: 1, life: 0,
+  });
+  f.damagers.clear();
+  f.weapons = [f.gun, 'pistol'].map((id) => ({ id, ammo: WEAPONS[id].mag, reserve: WEAPONS[id].reserve }));
+  emit('spawn', f);
+}
+
+export const eyePos = (f, out = new V3()) => out.set(f.pos.x, f.pos.y + f.eye, f.pos.z);
+export const aimDir = (f, out = new V3()) => dirFrom(f.yaw + f.recoilYaw, f.pitch + f.recoilPitch, out);
+
+export function stepFighter(f, dt, time) {
+  const c = f.cmd;
+  f.yaw = c.yaw;
+  f.pitch = clamp(c.pitch, -1.5, 1.5);
+  const want = Math.min(1, Math.hypot(c.x, c.z));
+
+  if (f.mantle) {
+    stepMantle(f, dt);
+  } else {
+    const gun = weaponOf(f);
+    const forward = want > 0.1 ? (-Math.sin(f.yaw) * c.x - Math.cos(f.yaw) * c.z) / want : 0;
+    const busy = c.ads || c.fire || f.meleeing > 0;
+
+    // slide: crouch while sprinting
+    if (c.crouchPressed && f.sprinting && f.grounded && f.slide <= 0) {
+      f.slide = MOVE.slideTime;
+      f.slideDir.set(c.x / want, 0, c.z / want);
+      emit('slide', f);
+    }
+    if (f.slide > 0) f.slide -= dt;
+    const sliding = f.slide > 0;
+
+    const low = c.crouch || sliding;
+    if (low) f.crouched = true;
+    else if (f.crouched && isClear(f.pos.x, f.pos.y + 0.6, f.pos.z, f.radius * 0.8, STAND - 0.6)) f.crouched = false;
+    f.height = f.crouched ? CROUCH : STAND;
+
+    const wasSprinting = f.sprinting;
+    f.sprinting = c.sprint && forward > 0.5 && want > 0.5 && !busy && !f.crouched && f.reloading <= 0;
+    if (wasSprinting && !f.sprinting) f.sprintOut = 0.12;
+    f.tacOn = f.sprinting && c.tac && f.tacLeft > 0;
+    f.tacLeft = f.tacOn ? f.tacLeft - dt : Math.min(MOVE.tacTime, f.tacLeft + dt * (f.sprinting ? 0.1 : 0.5));
+
+    let speed = f.tacOn ? MOVE.tac : f.sprinting ? MOVE.sprint : f.crouched ? MOVE.crouch : lerp(MOVE.walk, MOVE.ads, f.ads);
+    speed *= gun.move;
+
+    if (sliding) {
+      const s = MOVE.slide * (0.45 + 0.55 * (f.slide / MOVE.slideTime));
+      f.vel.x = f.slideDir.x * s;
+      f.vel.z = f.slideDir.z * s;
+    } else {
+      const grip = damp(f.grounded ? 13 : 2.6, dt);
+      f.vel.x = lerp(f.vel.x, c.x * speed, grip);
+      f.vel.z = lerp(f.vel.z, c.z * speed, grip);
+    }
+
+    if (c.jump) {
+      const ledge = want > 0.1 ? findLedge(f, c.x / want, c.z / want) : null;
+      if (ledge && ledge.y > f.pos.y + 0.56) {
+        f.mantle = { t: 0, time: 0.22 + (ledge.y - f.pos.y) * 0.11, from: f.pos.clone(), to: ledge };
+        f.slide = 0;
+        emit('mantle', f);
+      } else if (f.grounded && !f.jumped) {
+        f.vel.y = MOVE.jump;
+        f.grounded = false;
+        f.slide = 0;
+        f.jumped = true;
+        emit('jump', f);
+      }
+    } else f.jumped = false;
+
+    if (!f.mantle) moveBody(f, dt);
+    if (f.landed > 4) emit('land', f);
+    if (f.grounded && !sliding) f.stride += Math.hypot(f.vel.x, f.vel.z) * dt;
+  }
+
+  f.eye = lerp(f.eye, f.slide > 0 ? 0.8 : f.crouched ? 1.02 : 1.62, damp(14, dt));
+  f.viewY = Math.abs(f.pos.y - f.viewY) > 1.5 || !f.grounded ? f.pos.y : lerp(f.viewY, f.pos.y, damp(18, dt));
+
+  if (time - f.hurtAt > 4 && f.hp < 100) f.hp = Math.min(100, f.hp + 45 * dt); // health comes back
+  updateWeapon(f, dt, time);
+  c.firePressed = c.crouchPressed = c.reload = c.swap = c.grenade = c.melee = false;
+}
+
+function stepMantle(f, dt) {
+  const m = f.mantle;
+  m.t += dt / m.time;
+  const t = Math.min(1, m.t);
+  f.pos.y = lerp(m.from.y, m.to.y, Math.min(1, t * 1.5));
+  const over = clamp((t - 0.4) / 0.6, 0, 1);
+  f.pos.x = lerp(m.from.x, m.to.x, over);
+  f.pos.z = lerp(m.from.z, m.to.z, over);
+  f.vel.set(0, 0, 0);
+  if (t >= 1) {
+    f.mantle = null;
+    f.grounded = true;
+    f.jumped = true;
+  }
+}

@@ -1,0 +1,134 @@
+/**
+ * Sound effects, synthesized live (no audio files). Sounds get quieter and duller with distance, and pan
+ * left or right of where you're looking.
+ */
+import { V3, clamp, on } from '../core/util.js';
+import { game, save } from '../core/state.js';
+import { camera } from '../render/renderer.js';
+
+let ctx = null, master = null, noiseBuf = null;
+
+/** Browsers only allow sound after a click, so this runs on the first one. */
+export function unlockAudio() {
+  if (ctx) return void ctx.resume();
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  ctx = new AC();
+  master = ctx.createGain();
+  const squash = ctx.createDynamicsCompressor();
+  master.connect(squash).connect(ctx.destination);
+  noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+  const d = noiseBuf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  setVolume();
+}
+export const setVolume = () => master && (master.gain.value = save.volume);
+
+const rel = new V3();
+function place(pos) {
+  if (!pos) return { vol: 1, pan: 0, dull: 1 };
+  rel.copy(pos).applyMatrix4(camera.matrixWorldInverse);
+  const d = rel.length();
+  return { vol: 1 / (1 + (d / 9) ** 1.5), pan: clamp(rel.x / (d + 2), -0.8, 0.8), dull: clamp(1.15 - d / 70, 0.25, 1) };
+}
+
+function out(at, vol, dur) {
+  const t = ctx.currentTime, g = ctx.createGain(), p = ctx.createStereoPanner();
+  g.gain.setValueAtTime(Math.max(0.0001, vol * at.vol), t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  p.pan.value = at.pan;
+  g.connect(p).connect(master);
+  return g;
+}
+function tone(f0, f1, dur, vol, { type = 'triangle', pos, delay = 0 } = {}) {
+  if (!ctx) return;
+  if (delay) return void setTimeout(() => tone(f0, f1, dur, vol, { type, pos }), delay * 1000);
+  const at = place(pos);
+  if (vol * at.vol < 0.003) return;
+  const o = ctx.createOscillator(), t = ctx.currentTime;
+  o.type = type;
+  o.frequency.setValueAtTime(f0, t);
+  o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  o.connect(out(at, vol, dur));
+  o.start(t);
+  o.stop(t + dur);
+}
+function hiss(freq, dur, vol, { type = 'lowpass', pos, delay = 0, q = 0.7 } = {}) {
+  if (!ctx) return;
+  if (delay) return void setTimeout(() => hiss(freq, dur, vol, { type, pos, q }), delay * 1000);
+  const at = place(pos);
+  if (vol * at.vol < 0.003) return;
+  const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), t = ctx.currentTime;
+  s.buffer = noiseBuf;
+  f.type = type;
+  f.Q.value = q;
+  f.frequency.setValueAtTime(freq * at.dull, t);
+  f.frequency.exponentialRampToValueAtTime(Math.max(60, freq * at.dull * 0.25), t + dur);
+  s.connect(f).connect(out(at, vol, dur));
+  s.start(t, Math.random() * 1.5, dur + 0.05);
+}
+
+const GUN = {
+  ar: [2600, 0.17, 0.5, 170], smg: [3400, 0.11, 0.38, 230], shotgun: [1700, 0.34, 0.85, 95],
+  lmg: [2000, 0.2, 0.55, 125], sniper: [2900, 0.5, 0.9, 85], pistol: [3000, 0.13, 0.42, 210],
+};
+on('shot', ({ f, id }) => {
+  const pos = f === game.me ? null : f.pos;
+  const [freq, dur, vol, thump] = GUN[id];
+  hiss(freq * (0.94 + Math.random() * 0.12), dur, vol, { pos });
+  tone(thump * 1.6, thump * 0.4, dur * 0.8, vol * 0.8, { pos });
+  hiss(5200, 0.025, vol * 0.4, { type: 'highpass', pos }); // plastic click
+});
+on('hurt', ({ target, by, head, killed }) => {
+  if (by === game.me && target !== by) {
+    if (killed) {
+      tone(880, 1320, 0.09, 0.3, { type: 'square' });
+      tone(1320, 1760, 0.12, 0.22, { type: 'square', delay: 0.06 });
+    } else tone(head ? 2100 : 1500, head ? 1900 : 1200, 0.05, 0.28, { type: 'square' });
+  }
+  if (target === game.me) hiss(700, 0.12, 0.5);
+});
+on('kill', ({ target }) => {
+  // snap! clatter
+  hiss(3800, 0.04, 0.7, { type: 'bandpass', pos: target.pos, q: 3 });
+  for (let i = 0; i < 4; i++) tone(700 + Math.random() * 900, 400, 0.04, 0.16, { type: 'square', pos: target.pos, delay: 0.25 + i * 0.09 });
+});
+on('boom', ({ point }) => {
+  hiss(1100, 0.9, 1.3, { pos: point });
+  tone(120, 32, 0.6, 1.1, { pos: point, type: 'sine' });
+});
+on('reload', (f) => {
+  if (f !== game.me) return;
+  for (const t of [0.25, 0.9, 1.25]) hiss(2600, 0.05, 0.22, { type: 'bandpass', delay: t, q: 4 });
+});
+on('swap', (f) => f === game.me && hiss(2200, 0.07, 0.15, { type: 'bandpass', q: 3 }));
+on('dry', (f) => f === game.me && hiss(4000, 0.03, 0.25, { type: 'bandpass', q: 5 }));
+on('melee', ({ f, hit }) => hiss(hit ? 900 : 1900, 0.16, 0.4, { type: 'bandpass', pos: f === game.me ? null : f.pos }));
+on('bounce', (p) => tone(520, 380, 0.05, 0.25, { type: 'square', pos: p.pos }));
+on('throw', (f) => hiss(1500, 0.15, 0.2, { type: 'bandpass', pos: f === game.me ? null : f.pos }));
+on('slide', (f) => hiss(900, 0.5, 0.35, { pos: f === game.me ? null : f.pos }));
+on('jump', (f) => hiss(700, 0.07, 0.15, { pos: f === game.me ? null : f.pos }));
+on('land', (f) => hiss(380, 0.12, 0.35, { pos: f === game.me ? null : f.pos }));
+on('mantle', (f) => hiss(600, 0.2, 0.2, { pos: f === game.me ? null : f.pos }));
+on('streakReady', ({ f }) => f === game.me && [523, 659, 784].forEach((n, i) => tone(n, n, 0.14, 0.22, { type: 'square', delay: i * 0.08 })));
+on('streakUsed', ({ f }) => {
+  const good = game.me && f.team === game.me.team;
+  (good ? [392, 523] : [330, 247]).forEach((n, i) => tone(n, n, 0.2, 0.25, { type: 'sawtooth', delay: i * 0.14 }));
+});
+on('matchOver', (r) => (r.won === false ? [392, 330, 262] : [523, 659, 784, 1047]).forEach((n, i) => tone(n, n, 0.32, 0.3, { type: 'square', delay: i * 0.16 })));
+
+const strideOf = new WeakMap();
+/** Footsteps, for anyone close enough to hear. */
+export function footsteps(fighters) {
+  if (!ctx) return;
+  for (const f of fighters) {
+    const n = Math.floor(f.stride / 2.2);
+    if (strideOf.get(f) === n) continue;
+    strideOf.set(f, n);
+    if (!f.alive || f.crouched) continue;
+    hiss(f.pos.y > 0.2 ? 900 : 520, 0.06, f === game.me ? 0.1 : f.sprinting ? 0.3 : 0.18, { pos: f === game.me ? null : f.pos });
+  }
+}
+export const uiHover = () => tone(700, 760, 0.03, 0.06, { type: 'square' });
+export const uiClick = () => { hiss(3000, 0.04, 0.3, { type: 'bandpass', q: 3 }); tone(420, 620, 0.06, 0.14, { type: 'square' }); };
+export const uiCount = (last) => tone(last ? 880 : 440, last ? 880 : 440, last ? 0.35 : 0.12, 0.25, { type: 'square' });
