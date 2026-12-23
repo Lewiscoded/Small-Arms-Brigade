@@ -30,7 +30,7 @@ Pick one in Play vs bots or the custom lobby, or leave it on Random. Public matc
 |---|---|
 | WASD, mouse | Move, look |
 | Left / right click | Fire / aim |
-| Shift | Tap to sprint (or hold, in Settings). Double tap for a tactical sprint |
+| Shift | Sprint starts by itself when you run forward (or tap/hold Shift, in Settings). Double tap for a tactical sprint |
 | C | Crouch. Press while sprinting to slide |
 | Space | Jump, or climb a ledge you're facing |
 | R, Q or wheel | Reload, switch weapon |

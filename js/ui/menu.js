@@ -42,6 +42,17 @@ function mapRow(current, attrs) {
     .join('')}</div></div>`;
 }
 
+/* The key test in Settings: lights up whatever keys the browser is actually getting. */
+const KEYTEST = { KeyW: 'W', KeyA: 'A', KeyS: 'S', KeyD: 'D', ShiftLeft: 'Shift', ShiftRight: 'Shift', Space: 'Space', KeyC: 'C' };
+for (const type of ['keydown', 'keyup'])
+  addEventListener(type, (e) => {
+    const key = KEYTEST[e.code];
+    const el = key && document.querySelector(`#keytest kbd[data-key="${key}"]`);
+    if (!el) return;
+    if (e.code === 'Space') e.preventDefault();
+    el.classList.toggle('lit', type === 'keydown');
+  });
+
 const PAGES = {
   main: () => `
     <nav>
@@ -120,14 +131,16 @@ const PAGES = {
     <div class="row"><span>Graphics</span><div class="seg">${Object.entries(QUALITY).map(([q, v]) => `<button data-do="quality" data-arg="${q}" class="${save.quality === q ? 'on' : ''}">${v.label}</button>`).join('')}</div></div>
     <p class="hint">${{ potato: 'For very slow computers: no shadows, plain plastic.', low: 'Fast. No post effects.', medium: 'Bloom, film grade and sunbeams.', high: 'Adds ambient occlusion and the close-up lens blur.', ultra: 'Everything at full resolution. For strong graphics cards.' }[save.quality] ?? ''}</p>
     <div class="row"><span>Lens blur</span><div class="seg">${[true, false].map((v) => `<button data-do="toggle" data-arg="lens:${v}" class="${(save.lens !== false) === v ? 'on' : ''}">${v ? 'On' : 'Off'}</button>`).join('')}</div></div>
-    <div class="row"><span>Sprint</span><div class="seg">${['toggle', 'hold'].map((v) => `<button data-do="sprint" data-arg="${v}" class="${(save.sprintMode ?? 'toggle') === v ? 'on' : ''}">${v === 'toggle' ? 'Tap Shift' : 'Hold Shift'}</button>`).join('')}</div></div>
+    <div class="row"><span>Sprint</span><div class="seg">${[['auto', 'Automatic'], ['toggle', 'Tap Shift'], ['hold', 'Hold Shift']].map(([v, t]) => `<button data-do="sprint" data-arg="${v}" class="${(save.sprintMode ?? 'auto') === v ? 'on' : ''}">${t}</button>`).join('')}</div></div>
+    <div class="row"><span>Key test</span><div id="keytest" class="keytest">${['W', 'A', 'S', 'D', 'Shift', 'Space', 'C'].map((k) => `<kbd data-key="${k}">${k}</kbd>`).join('')}</div></div>
+    <p class="hint">Hold W, Shift and Space together. If Space doesn't light up, your keyboard can't send that combination, and Automatic sprint gets around it.</p>
     <div class="row"><span>Show FPS</span><div class="seg">${[true, false].map((v) => `<button data-do="toggle" data-arg="fps:${v}" class="${!!save.fps === v ? 'on' : ''}">${v ? 'On' : 'Off'}</button>`).join('')}</div></div>
     <div class="row"><span>Film grain</span><div class="seg">${[true, false].map((v) => `<button data-do="toggle" data-arg="grain:${v}" class="${(save.grain !== false) === v ? 'on' : ''}">${v ? 'On' : 'Off'}</button>`).join('')}</div></div>
     ${back(home())}`,
 
   help: () => `<h2>How to play</h2>
     <dl class="keys">${[
-      ['W A S D', 'Move'], ['Mouse', 'Look. Left click fires, right click aims'], ['Shift', 'Tap to sprint (or hold, in Settings). Double tap for a tactical sprint'],
+      ['W A S D', 'Move'], ['Mouse', 'Look. Left click fires, right click aims'], ['Shift', 'Sprint starts by itself when you run forward. Tap Shift to sprint right away, double tap for a tactical sprint'],
       ['C', 'Crouch. Press while sprinting to slide'], ['Space', 'Jump, or climb a ledge you\'re facing'], ['R', 'Reload'],
       ['Q or wheel', 'Switch to your sidearm and back'], ['G', 'Your equipment: popper grenade, snap mine or powder bomb'], ['V', 'Your melee weapon'], ['Z', 'Dodge roll. You take less damage mid-roll'], ['X (hold)', 'Raise your lunchbox lid. Blocks shots from the front, and you can reload behind it'], ['3 4 5', 'Scorestreaks'], ['Tab', 'Scoreboard'], ['Esc', 'Pause'],
     ].map(([k, t]) => `<dt><kbd>${k}</kbd></dt><dd>${t}</dd>`).join('')}</dl>

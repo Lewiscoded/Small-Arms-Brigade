@@ -20,6 +20,7 @@ let buttons = 0,
   lastShift = -9,
   tac = false,
   sprintOn = false, // toggle sprint: on until you stop running forward
+  runFor = 0, // auto sprint: how long you've been running forward
   everLocked = false;
 export let loose = false; // playing without mouse lock
 
@@ -145,7 +146,12 @@ export function readInput(dt) {
   // toggle sprint ends when you stop running forward, aim or shoot. Then only W has to be held when you
   // press Space, which matters on keyboards that can't take W, Shift and Space at once
   if (fwd <= 0 || buttons & 5) sprintOn = false;
-  c.sprint = save.sprintMode === 'hold' ? k('ShiftLeft', 'ShiftRight') : sprintOn || k('ShiftLeft', 'ShiftRight');
+  // auto sprint: run forward for a moment and you're sprinting, no Shift needed. Some keyboards can't
+  // send W, Shift and Space at once, so this keeps every jump to two keys
+  runFor = fwd > 0 && !(buttons & 5) && !k('KeyC', 'ControlLeft') ? runFor + (dt || 1 / 60) : 0;
+  const mode = save.sprintMode ?? 'auto';
+  const shift = k('ShiftLeft', 'ShiftRight');
+  c.sprint = mode === 'hold' ? shift : sprintOn || shift || (mode === 'auto' && runFor > 0.3);
   if (!c.sprint) tac = false;
   c.tac = tac;
   c.shield = k('KeyX');
