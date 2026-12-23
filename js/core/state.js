@@ -22,6 +22,7 @@ export const save = {
   equip: 'grenade',
   color: 'team',
   sens: 1,
+  sprintKey: 'shift', // or 'caps'
   sprintMode: 'auto', // or 'toggle' (tap Shift) or 'hold'
   fov: 80,
   volume: 0.7,

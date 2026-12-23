@@ -67,6 +67,8 @@ addEventListener('keydown', (e) => {
   switch (e.code) {
     case 'ShiftLeft': // tap to sprint (or hold, in Settings); double tap for a tactical sprint
     case 'ShiftRight':
+    case 'CapsLock':
+      if ((e.code === 'CapsLock') !== (save.sprintKey === 'caps')) break; // only the key chosen in Settings
       tac = game.time - lastShift < 0.32;
       lastShift = game.time;
       sprintOn = true;
@@ -87,6 +89,23 @@ addEventListener('keydown', (e) => {
   }
 });
 addEventListener('keyup', (e) => held.delete(e.code));
+
+/* Settings → Show keys: what the game is receiving, in the corner, during a match. */
+const SHOWN = { KeyW: 'W', KeyA: 'A', KeyS: 'S', KeyD: 'D', ShiftLeft: 'Shift', ShiftRight: 'Shift', CapsLock: 'Caps', Space: 'Space', KeyC: 'C' };
+let keysEl = null;
+export function showKeys() {
+  if (!save.showKeys || game.screen !== 'playing') return keysEl && (keysEl.remove(), (keysEl = null));
+  if (!keysEl) {
+    keysEl = document.createElement('div');
+    keysEl.style.cssText = 'position:fixed;left:12px;bottom:150px;z-index:30;display:flex;gap:4px;font:600 13px/1 system-ui,sans-serif;pointer-events:none';
+    keysEl.innerHTML = ['W', 'A', 'S', 'D', 'Shift', 'Caps', 'Space', 'C'].map((k) => `<span data-k="${k}" style="padding:5px 7px;border-radius:5px;background:rgba(0,0,0,.45);color:#fff6df">${k}</span>`).join('') +
+      '<span data-k="jump" style="padding:5px 7px;border-radius:5px;background:rgba(0,0,0,.45);color:#fff6df">jump</span>';
+    document.body.append(keysEl);
+  }
+  const on = new Set([...held].map((c) => SHOWN[c]));
+  if (game.me && game.time - (game.me.jumpAt ?? -9) < 0.3) on.add('jump');
+  for (const el of keysEl.children) el.style.background = on.has(el.dataset.k) ? '#5cbf3a' : 'rgba(0,0,0,.45)';
+}
 addEventListener('blur', () => { held.clear(); buttons = 0; });
 addEventListener('contextmenu', (e) => game.screen === 'playing' && e.preventDefault());
 
@@ -150,7 +169,7 @@ export function readInput(dt) {
   // send W, Shift and Space at once, so this keeps every jump to two keys
   runFor = fwd > 0 && !(buttons & 5) && !k('KeyC', 'ControlLeft') ? runFor + (dt || 1 / 60) : 0;
   const mode = save.sprintMode ?? 'auto';
-  const shift = k('ShiftLeft', 'ShiftRight');
+  const shift = save.sprintKey === 'caps' ? k('CapsLock') : k('ShiftLeft', 'ShiftRight');
   c.sprint = mode === 'hold' ? shift : sprintOn || shift || (mode === 'auto' && runFor > 0.3);
   if (!c.sprint) tac = false;
   c.tac = tac;

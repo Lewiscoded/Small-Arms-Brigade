@@ -163,6 +163,7 @@ export function stepFighter(f, dt, time) {
         f.coyote = f.jumpBuffer = 0;
         f.slide = 0;
         f.jumped = true;
+        f.jumpAt = game.time;
         emit('jump', f);
       }
     }

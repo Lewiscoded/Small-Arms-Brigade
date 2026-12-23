@@ -12,7 +12,7 @@ import { updateViewmodel } from './render/viewmodel.js';
 import { updateFx } from './render/fx.js';
 import { updateView } from './render/view.js';
 import { updateHud } from './ui/hud.js';
-import { readInput } from './ui/input.js';
+import { readInput, showKeys } from './ui/input.js';
 import { openMenu, updateMenus } from './ui/menu.js';
 import { footsteps } from './audio/sfx.js';
 import { updateFlags } from './render/flags.js';
@@ -103,6 +103,7 @@ function frame(now) {
   for (let i = 0; i < steps; i++) hurt = update(real / steps);
   watchFrames(Math.min(raw, 2));
   showFps(raw);
+  showKeys();
   renderFrame(hurt, game.me && !game.me.alive && game.screen === 'playing' ? 0.6 : 0);
 }
 

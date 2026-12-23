@@ -43,7 +43,7 @@ function mapRow(current, attrs) {
 }
 
 /* The key test in Settings: lights up whatever keys the browser is actually getting. */
-const KEYTEST = { KeyW: 'W', KeyA: 'A', KeyS: 'S', KeyD: 'D', ShiftLeft: 'Shift', ShiftRight: 'Shift', Space: 'Space', KeyC: 'C' };
+const KEYTEST = { KeyW: 'W', KeyA: 'A', KeyS: 'S', KeyD: 'D', ShiftLeft: 'Shift', ShiftRight: 'Shift', CapsLock: 'Caps', Space: 'Space', KeyC: 'C' };
 for (const type of ['keydown', 'keyup'])
   addEventListener(type, (e) => {
     const key = KEYTEST[e.code];
@@ -132,7 +132,9 @@ const PAGES = {
     <p class="hint">${{ potato: 'For very slow computers: no shadows, plain plastic.', low: 'Fast. No post effects.', medium: 'Bloom, film grade and sunbeams.', high: 'Adds ambient occlusion and the close-up lens blur.', ultra: 'Everything at full resolution. For strong graphics cards.' }[save.quality] ?? ''}</p>
     <div class="row"><span>Lens blur</span><div class="seg">${[true, false].map((v) => `<button data-do="toggle" data-arg="lens:${v}" class="${(save.lens !== false) === v ? 'on' : ''}">${v ? 'On' : 'Off'}</button>`).join('')}</div></div>
     <div class="row"><span>Sprint</span><div class="seg">${[['auto', 'Automatic'], ['toggle', 'Tap Shift'], ['hold', 'Hold Shift']].map(([v, t]) => `<button data-do="sprint" data-arg="${v}" class="${(save.sprintMode ?? 'auto') === v ? 'on' : ''}">${t}</button>`).join('')}</div></div>
-    <div class="row"><span>Key test</span><div id="keytest" class="keytest">${['W', 'A', 'S', 'D', 'Shift', 'Space', 'C'].map((k) => `<kbd data-key="${k}">${k}</kbd>`).join('')}</div></div>
+    <div class="row"><span>Sprint key</span><div class="seg">${[['shift', 'Shift'], ['caps', 'Caps Lock']].map(([v, t]) => `<button data-do="sprintKey" data-arg="${v}" class="${(save.sprintKey ?? 'shift') === v ? 'on' : ''}">${t}</button>`).join('')}</div></div>
+    <div class="row"><span>Show keys in game</span><div class="seg">${[true, false].map((v) => `<button data-do="toggle" data-arg="showKeys:${v}" class="${!!save.showKeys === v ? 'on' : ''}">${v ? 'On' : 'Off'}</button>`).join('')}</div></div>
+    <div class="row"><span>Key test</span><div id="keytest" class="keytest">${['W', 'A', 'S', 'D', 'Shift', 'Caps', 'Space', 'C'].map((k) => `<kbd data-key="${k}">${k}</kbd>`).join('')}</div></div>
     <p class="hint">Hold W, Shift and Space together. If Space doesn't light up, your keyboard can't send that combination, and Automatic sprint gets around it.</p>
     <div class="row"><span>Show FPS</span><div class="seg">${[true, false].map((v) => `<button data-do="toggle" data-arg="fps:${v}" class="${!!save.fps === v ? 'on' : ''}">${v ? 'On' : 'Off'}</button>`).join('')}</div></div>
     <div class="row"><span>Film grain</span><div class="seg">${[true, false].map((v) => `<button data-do="toggle" data-arg="grain:${v}" class="${(save.grain !== false) === v ? 'on' : ''}">${v ? 'On' : 'Off'}</button>`).join('')}</div></div>
@@ -250,6 +252,7 @@ const ACTIONS = {
   color: (id) => { save.color = id; persist(); sendLoadout(); render(); },
   quality: (q) => { save.quality = q; persist(); applyQuality(); render(); },
   sprint: (v) => { save.sprintMode = v; persist(); render(); },
+  sprintKey: (v) => { save.sprintKey = v; persist(); render(); },
   toggle: (arg) => { const [k, v] = arg.split(':'); save[k] = v === 'true'; persist(); render(); },
   opt: (arg) => {
     const [name, v] = arg.split(':');
