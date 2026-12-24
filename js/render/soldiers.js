@@ -159,7 +159,9 @@ export function poseSoldier(s, pose, dt) {
   }
   // dodge roll: tuck low and lean into it
   s.roll = lerp(s.roll, (pose.dodgeSide || 0) * 0.7, k);
-  s.body.rotation.z = s.tilt + s.roll;
+  s.body.rotation.z = s.tilt + s.roll - (pose.lean || 0) * 0.42; // leaning out of cover
+  s.body.position.x = (pose.lean || 0) * 0.28;
+  s.root.position.y += Math.max(0, pose.rise || 0) * 0.6;
   if (pose.dodgeSide !== undefined) s.hips.position.y = s.hipY = lerp(s.hipY, 0.5, k);
   s.body.rotation.y += 0.28 * on;
 }
@@ -212,6 +214,8 @@ export function updateSoldiers(dt, hidden) {
       pitch: f.pitch, air: !f.grounded, melee: f.meleeing > 0 ? f.meleeing : 0,
       reload: f.reloading > 0 ? 1 - f.reloading / WEAPONS[f.weapons[f.slot].id].reload : null,
       shield: f.shieldUp,
+      lean: f.lean || 0,
+      rise: f.rise || 0,
       dodgeSide: f.dodge > 0 ? -(f.dodgeDir.x * Math.cos(f.yaw) - f.dodgeDir.z * Math.sin(f.yaw)) || 0.001 : undefined,
     }, dt);
   }

@@ -113,6 +113,7 @@ on('projHit', ({ look, point, fighter }) => {
 });
 on('smoke', ({ pos }) => hiss(700, 1.6, 0.8, { type: 'lowpass', pos }));
 on('mineSnap', () => {});
+on('mount', (f) => f === game.me && (tone(420, 300, 0.05, 0.35, { type: 'square' }), hiss(2600, 0.04, 0.3, { type: 'bandpass', q: 3 })));
 on('boom', ({ point }) => {
   hiss(1100, 0.9, 1.3, { pos: point });
   tone(120, 32, 0.6, 1.1, { pos: point, type: 'sine' });

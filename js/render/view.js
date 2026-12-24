@@ -95,12 +95,12 @@ function aim(dt) {
   if (me?.alive) {
     const w = WEAPONS[me.weapons[me.slot].id];
     setFov(lerp(save.fov + (me.tacOn ? 8 : me.sprinting || me.slide > 0 ? 4 : 0), w.adsFov, me.ads * me.ads), dt, me.ads > 0 ? 30 : 12);
-    camera.position.set(me.pos.x, me.viewY + me.eye, me.pos.z);
+    camera.position.set(me.pos.x + (me.leanX || 0), me.viewY + me.eye + (me.rise || 0), me.pos.z + (me.leanZ || 0));
     const j = shake * shake * 0.05;
     camera.rotation.set(
       clamp(me.pitch + me.recoilPitch, -1.55, 1.55) + (Math.random() - 0.5) * j,
       me.yaw + me.recoilYaw + (Math.random() - 0.5) * j,
-      (me.slide > 0 ? 0.05 : 0) + (Math.random() - 0.5) * j +
+      (me.slide > 0 ? 0.05 : 0) - (me.lean || 0) * 0.16 + (Math.random() - 0.5) * j +
         (me.dodge > 0 ? Math.sin((me.dodge / 0.34) * Math.PI) * 0.16 * -Math.sign(me.dodgeDir.x * Math.cos(me.yaw) - me.dodgeDir.z * Math.sin(me.yaw)) : 0)
     );
     return me;

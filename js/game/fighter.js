@@ -4,9 +4,9 @@
  * Players and bots are driven the same way, by a `cmd` object saying what they want to do this step. Online
  * play can send the same object over the network, so nothing in here cares where it came from.
  */
-import { V3, clamp, damp, dirFrom, emit, lerp } from '../core/util.js';
+import { V3, angleDiff, clamp, damp, dirFrom, emit, lerp } from '../core/util.js';
 import { game } from '../core/state.js';
-import { findLedge, isClear, moveBody } from '../world/collision.js';
+import { findLedge, isClear, moveBody, rayWorld } from '../world/collision.js';
 import { WEAPONS } from './weapons.js';
 import { updateWeapon } from './combat.js';
 
@@ -26,7 +26,7 @@ export const newCmd = () => ({
   jump: false, crouch: false, crouchPressed: false, sprint: false, tac: false,
   fire: false, firePressed: false, ads: false, reload: false,
   swap: false, grenade: false, melee: false,
-  dodge: false, shield: false,
+  dodge: false, shield: false, mount: false,
 });
 
 let nextId = 1;
@@ -43,6 +43,7 @@ export function createFighter({ id = nextId, name, team, isBot, owner = null, gu
     eye: 1.62, viewY: 0, // eye height, and a smoothed height so stairs don't jolt
     alive: false, hp: 100, hurtAt: -99, respawnAt: 0, spawnedAt: 0,
     dodge: 0, dodgeCool: 0, dodgeDir: new V3(), shieldUp: false, shieldLeft: SHIELD.time, shieldLatch: false,
+    mount: null, lean: 0, rise: 0, leanX: 0, leanZ: 0,
     sprinting: false, tacLeft: MOVE.tacTime, tacOn: false, crouched: false, slide: 0, slideDir: new V3(), mantle: null, stride: 0,
     weapons: [], slot: 0, cool: 0, reloading: 0, swapping: 0, meleeing: 0, ads: 0, bloom: 0, sprintOut: 0, semiBuffer: 0, reloadBuffer: 0, grenades: 1,
     kills: 0, deaths: 0, assists: 0, score: 0, life: 0, streaks: {}, damagers: new Map(),
@@ -61,7 +62,7 @@ export function spawnFighter(f, at, yaw, time) {
   Object.assign(f, {
     alive: true, hp: f.maxHp, height: STAND, eye: 1.62, viewY: at.y, spawnedAt: time, hurtAt: -99, grounded: true,
     slot: 0, cool: 0, reloading: 0, swapping: 0.35, meleeing: 0, ads: 0, bloom: 0, slide: 0, mantle: null, crouched: false,
-    sprinting: false, tacLeft: MOVE.tacTime, recoilPitch: 0, dodge: 0, dodgeCool: 0, shieldUp: false, shieldLeft: SHIELD.time, shieldLatch: false, recoilYaw: 0, grenades: 1, life: 0, soaked: 0, burstLeft: 0,
+    sprinting: false, tacLeft: MOVE.tacTime, recoilPitch: 0, mount: null, lean: 0, rise: 0, leanX: 0, leanZ: 0, dodge: 0, dodgeCool: 0, shieldUp: false, shieldLeft: SHIELD.time, shieldLatch: false, recoilYaw: 0, grenades: 1, life: 0, soaked: 0, burstLeft: 0,
   });
   f.spawns++;
   f.damagers.clear();
@@ -69,7 +70,30 @@ export function spawnFighter(f, at, yaw, time) {
   emit('spawn', f);
 }
 
-export const eyePos = (f, out = new V3()) => out.set(f.pos.x, f.pos.y + f.eye, f.pos.z);
+/** Where your eyes are: leaning out of cover shifts them sideways, mounting on a ledge lifts them. */
+export const eyePos = (f, out = new V3()) => out.set(f.pos.x + (f.leanX || 0), f.pos.y + f.eye + (f.rise || 0), f.pos.z + (f.leanZ || 0));
+
+/** Mounting: braced on cover you lean out (or rise over it) and the gun kicks a lot less. */
+export const MOUNT = { reach: 1.3, lean: 0.6, recoil: 0.35, spread: 0.5 };
+const ray = new V3();
+/** What there is to mount on right in front: a ledge to rise over, or a corner to lean around. */
+export function findMount(f) {
+  const fx = -Math.sin(f.yaw), fz = -Math.cos(f.yaw), rx = Math.cos(f.yaw), rz = -Math.sin(f.yaw);
+  const eyeY = f.pos.y + f.eye;
+  const fwd = new V3(fx, 0, fz);
+  const blocked = (side, dy) => !!rayWorld(ray.set(f.pos.x + rx * side, eyeY + dy, f.pos.z + rz * side), fwd, MOUNT.reach);
+  // a corner: the way ahead is blocked at eye height, but open just to one side
+  if (blocked(0, 0)) {
+    const left = !blocked(-MOUNT.lean, 0), right = !blocked(MOUNT.lean, 0);
+    if (left || right) return { lean: right ? 1 : -1, rise: 0 };
+    // a ledge above eye height that you could still rise over (crouched behind something)
+    for (let dy = 0.1; dy <= 0.7; dy += 0.1) if (!blocked(0, dy)) return { lean: 0, rise: Math.min(0.75, dy + 0.25) };
+    return null;
+  }
+  // a ledge: blocked lower down, clear at eye height. Rise or settle so your eyes sit just over the top
+  for (let dy = -0.1; dy >= -0.9; dy -= 0.1) if (blocked(0, dy)) return { lean: 0, rise: Math.max(-0.45, dy + 0.3) };
+  return null;
+}
 export const aimDir = (f, out = new V3()) => dirFrom(f.yaw + f.recoilYaw, f.pitch + f.recoilPitch, out);
 
 export function stepFighter(f, dt, time) {
@@ -106,6 +130,27 @@ export function stepFighter(f, dt, time) {
       emit('dodge', f);
     }
     if (f.dodge > 0) f.dodge -= dt;
+
+    // mounting: V while aiming braces you on the cover in front. Moving, jumping or letting go of aim
+    // gets you off it again
+    if (c.mount && !f.broken) {
+      if (f.mount) f.mount = null;
+      else if (f.grounded && f.slide <= 0) {
+        const m = findMount(f);
+        if (m) {
+          f.mount = { ...m, yaw: f.yaw, x: f.pos.x, z: f.pos.z };
+          emit('mount', f);
+        }
+      }
+    }
+    if (f.mount && (!c.ads || want > 0.2 || c.jump || !f.grounded || f.dodge > 0 || f.shieldUp || Math.abs(angleDiff(f.yaw, f.mount.yaw)) > 1.1)) f.mount = null;
+    f.lean = lerp(f.lean, f.mount ? f.mount.lean : 0, damp(12, dt));
+    f.rise = lerp(f.rise, f.mount ? f.mount.rise : 0, damp(12, dt));
+    {
+      const yaw = f.mount ? f.mount.yaw : f.yaw;
+      f.leanX = Math.cos(yaw) * f.lean * MOUNT.lean;
+      f.leanZ = -Math.sin(yaw) * f.lean * MOUNT.lean;
+    }
     const busy = c.ads || c.fire || f.meleeing > 0 || f.shieldUp;
 
     // slide: crouch while sprinting
@@ -188,7 +233,7 @@ export function stepFighter(f, dt, time) {
 
   if (game.net !== 'client') regen(f, dt, time);
   updateWeapon(f, dt, time);
-  c.firePressed = c.crouchPressed = c.reload = c.swap = c.grenade = c.melee = c.dodge = false;
+  c.firePressed = c.crouchPressed = c.reload = c.swap = c.grenade = c.melee = c.dodge = c.mount = false;
 }
 
 /** Health comes back after a few quiet seconds. Not for broken toys. */

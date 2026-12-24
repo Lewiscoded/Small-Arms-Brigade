@@ -35,6 +35,7 @@ Pick one in Play vs bots or the custom lobby, or leave it on Random. Public matc
 | Space | Jump, or climb a ledge you're facing |
 | R, Q or wheel | Reload, switch weapon |
 | G, V | Your equipment, your melee weapon |
+| V while aiming | Mount: brace on the cover in front. At a corner you lean out, over a ledge you rise up. A third of the recoil, half the spread. Move or stop aiming to get off |
 | Z | Dodge roll (less damage while rolling) |
 | X (hold) | Lunchbox lid shield: blocks shots from the front, reload behind it |
 | 3, 4, 5 | Scorestreaks |

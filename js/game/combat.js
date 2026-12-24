@@ -4,7 +4,7 @@
 import { V3, angleDiff, clamp, damp, emit, lerp } from '../core/util.js';
 import { game } from '../core/state.js';
 import { canSee, rayWorld } from '../world/collision.js';
-import { DODGE, aimDir, eyePos, weaponOf } from './fighter.js';
+import { DODGE, MOUNT, aimDir, eyePos, weaponOf } from './fighter.js';
 import { fireProjectile, placeMine, throwGrenade, throwSmoke } from './projectiles.js';
 import { MELEE, STREAKS, WEAPONS } from './weapons.js';
 
@@ -150,6 +150,7 @@ function shoot(f, id, w, time) {
   up.crossVectors(right, dir);
 
   let spread = lerp(w.spread[0] * (1 + f.bloom * 0.5), w.spread[1], f.ads * f.ads);
+  if (f.mount) spread *= MOUNT.spread;
   if (!f.grounded) spread += 2.5 * (1 - f.ads * 0.6);
   else spread *= f.crouched && f.slide <= 0 ? 0.7 : 1 + Math.hypot(f.vel.x, f.vel.z) * 0.06 * (1 - f.ads);
   f.bloom = Math.min(1.6, f.bloom + 0.22);
@@ -195,8 +196,9 @@ function shoot(f, id, w, time) {
 }
 
 function kickBack(f, w, time) {
-  f.recoilPitch = Math.min(f.recoilPitch + w.kick[0] * DEG * (f.crouched ? 0.75 : 1), 9 * DEG);
-  f.recoilYaw += (Math.random() - 0.5) * 2 * w.kick[1] * DEG;
+  const braced = f.mount ? MOUNT.recoil : 1; // resting on cover soaks up most of the kick
+  f.recoilPitch = Math.min(f.recoilPitch + w.kick[0] * DEG * (f.crouched ? 0.75 : 1) * braced, 9 * DEG);
+  f.recoilYaw += (Math.random() - 0.5) * 2 * w.kick[1] * DEG * braced;
   if (!w.stream && !(w.proj && w.proj.look === 'bolt')) f.pingAt = time; // water and rubber bands don't show on the minimap
 }
 
@@ -217,9 +219,11 @@ export function rayFighter(o, d, f, max) {
   if (along < -1 || along > max + 1.5) return null;
 
   let best = null;
-  const hy = f.pos.y + 1.62 * k - o.y;
-  const b = hx * d.x + hy * d.y + hz * d.z;
-  const q = hx * hx + hy * hy + hz * hz - b * b;
+  // the head: where it really is, leaning out of cover or risen over it
+  const ex = hx + (f.leanX || 0), ez = hz + (f.leanZ || 0);
+  const hy = f.pos.y + 1.62 * k + (f.rise || 0) - o.y;
+  const b = ex * d.x + hy * d.y + ez * d.z;
+  const q = ex * ex + hy * hy + ez * ez - b * b;
   if (q < 0.21 * 0.21) {
     const t = b - Math.sqrt(0.21 * 0.21 - q);
     if (t > 0 && t < max) best = { t, head: true };

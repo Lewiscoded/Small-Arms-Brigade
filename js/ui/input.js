@@ -76,7 +76,10 @@ addEventListener('keydown', (e) => {
     case 'KeyC': c.crouchPressed = true; break;
     case 'KeyR': c.reload = true; break;
     case 'KeyG': c.grenade = true; break;
-    case 'KeyV': c.melee = true; break;
+    case 'KeyV': // melee, or while aiming: mount on the cover in front
+      if (buttons & 4 || me.mount) c.mount = true;
+      else c.melee = true;
+      break;
     case 'KeyZ': c.dodge = true; break;
     case 'KeyQ': c.swap = true; break;
     case 'KeyF': buy(me, 'gun'); break;

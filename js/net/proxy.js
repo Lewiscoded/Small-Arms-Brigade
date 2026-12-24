@@ -6,7 +6,7 @@
  */
 import { angleDiff, clamp, damp, emit, lerp, on } from '../core/util.js';
 import { game } from '../core/state.js';
-import { CROUCH, STAND, regen } from '../game/fighter.js';
+import { CROUCH, MOUNT, STAND, regen } from '../game/fighter.js';
 import { WEAPONS } from '../game/weapons.js';
 
 const GUNS = Object.keys(WEAPONS);
@@ -19,7 +19,7 @@ export function packPose(f) {
   const flags =
     (f.crouched ? CROUCHED : 0) | (f.slide > 0 ? SLIDE : 0) | (f.grounded ? 0 : AIR) | (f.sprinting ? SPRINT : 0) |
     (f.ads > 0.5 ? ADS : 0) | (f.reloading > 0 ? RELOAD : 0) | (f.shieldUp ? SHIELD : 0) | (f.dodge > 0 ? DODGE : 0);
-  return [f.id, r2(f.pos.x), r2(f.pos.y), r2(f.pos.z), r3(f.yaw), r3(f.pitch), flags, GUNS.indexOf(f.weapons[f.slot].id), Math.ceil(f.hp), f.spawns];
+  return [f.id, r2(f.pos.x), r2(f.pos.y), r2(f.pos.z), r3(f.yaw), r3(f.pitch), flags, GUNS.indexOf(f.weapons[f.slot].id), Math.ceil(f.hp), f.spawns, r2(f.lean || 0), r2(f.rise || 0)];
 }
 
 on('spawn', (f) => { f.poses = []; });
@@ -31,7 +31,7 @@ export function pushPose(f, time, p) {
   f.lag = f.lag === undefined || Math.abs(lag - f.lag) > 1 ? lag : lerp(f.lag, lag, lag < f.lag ? 0.3 : 0.03);
   const last = f.poses[f.poses.length - 1];
   if (last && time <= last.time) return;
-  f.poses.push({ time, x: p[1], y: p[2], z: p[3], yaw: p[4], pitch: p[5], flags: p[6], gun: GUNS[p[7]] });
+  f.poses.push({ time, x: p[1], y: p[2], z: p[3], yaw: p[4], pitch: p[5], flags: p[6], gun: GUNS[p[7]], lean: clamp(p[10] || 0, -1, 1), rise: clamp(p[11] || 0, -0.5, 0.8) });
   if (f.poses.length > 20) f.poses.shift();
 }
 
@@ -51,6 +51,11 @@ export function stepProxy(f, dt) {
   f.pos.set(lerp(a.x, b.x, t), lerp(a.y, b.y, t), lerp(a.z, b.z, t));
   f.yaw = f.cmd.yaw = a.yaw + angleDiff(b.yaw, a.yaw) * Math.min(1, t);
   f.pitch = f.cmd.pitch = lerp(a.pitch, b.pitch, Math.min(1, t));
+  f.lean = lerp(a.lean, b.lean, Math.min(1, t));
+  f.rise = lerp(a.rise, b.rise, Math.min(1, t));
+  f.leanX = Math.cos(f.yaw) * f.lean * MOUNT.lean;
+  f.leanZ = -Math.sin(f.yaw) * f.lean * MOUNT.lean;
+  f.mount = Math.abs(f.lean) > 0.3 || Math.abs(f.rise) > 0.1 ? f.mount ?? {} : null;
   if (span > 0) f.vel.set((b.x - a.x) / span, (b.y - a.y) / span, (b.z - a.z) / span);
   else f.vel.set(0, 0, 0);
 

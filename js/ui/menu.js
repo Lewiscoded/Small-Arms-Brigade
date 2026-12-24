@@ -131,7 +131,7 @@ const PAGES = {
     <dl class="keys">${[
       ['W A S D', 'Move'], ['Mouse', 'Look. Left click fires, right click aims'], ['Shift', 'Sprint starts by itself when you run forward. Tap Shift to sprint right away, double tap for a tactical sprint'],
       ['C', 'Crouch. Press while sprinting to slide'], ['Space', 'Jump, or climb a ledge you\'re facing'], ['R', 'Reload'],
-      ['Q or wheel', 'Switch to your sidearm and back'], ['G', 'Your equipment: popper grenade, snap mine or powder bomb'], ['V', 'Your melee weapon'], ['Z', 'Dodge roll. You take less damage mid-roll'], ['X (hold)', 'Raise your lunchbox lid. Blocks shots from the front, and you can reload behind it'], ['3 4 5', 'Scorestreaks'], ['Tab', 'Scoreboard'], ['Esc', 'Pause'],
+      ['Q or wheel', 'Switch to your sidearm and back'], ['G', 'Your equipment: popper grenade, snap mine or powder bomb'], ['V', 'Your melee weapon. While aiming: mount on the cover in front (lean round a corner or rise over a ledge)'], ['Z', 'Dodge roll. You take less damage mid-roll'], ['X (hold)', 'Raise your lunchbox lid. Blocks shots from the front, and you can reload behind it'], ['3 4 5', 'Scorestreaks'], ['Tab', 'Scoreboard'], ['Esc', 'Pause'],
     ].map(([k, t]) => `<dt><kbd>${k}</kbd></dt><dd>${t}</dd>`).join('')}</dl>
     <h3>Modes</h3>
     <p><b>Domination:</b> stand by a flag to take it. Every flag you hold scores points. <b>Broken Toys:</b> survive waves with up to 3 friends. If you go down, you're back next wave. Spend points at the toy chest: <kbd>F</kbd> for a surprise gun, <kbd>E</kbd> for ammo.</p>
