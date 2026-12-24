@@ -80,10 +80,8 @@ addEventListener('keydown', (e) => {
       if (buttons & 4 || me.mount) c.mount = true;
       else c.melee = true;
       break;
-    case 'KeyZ': c.dodge = true; break;
-    case 'KeyQ': c.swap = true; break;
     case 'KeyF': buy(me, 'gun'); break;
-    case 'KeyE': buy(me, 'ammo'); break;
+    case 'KeyB': buy(me, 'ammo'); break;
     case 'Digit1': if (me.slot !== 0) c.swap = true; break;
     case 'Digit2': if (me.slot !== 1) c.swap = true; break;
     case 'Digit3': useStreak(me, 'rc'); break;
@@ -177,6 +175,8 @@ export function readInput(dt) {
   if (!c.sprint) tac = false;
   c.tac = tac;
   c.shield = k('KeyX');
+  // peek: hold Q to lean left, E to lean right
+  c.peek = (held.has('KeyE') ? 1 : 0) - (held.has('KeyQ') ? 1 : 0);
   c.fire = !!(buttons & 1);
   c.ads = !!(buttons & 4);
   tapped.clear();

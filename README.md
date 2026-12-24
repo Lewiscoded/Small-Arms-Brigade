@@ -33,10 +33,11 @@ Pick one in Play vs bots or the custom lobby, or leave it on Random. Public matc
 | Shift | Sprint starts by itself when you run forward (or tap/hold Shift, in Settings). Double tap for a tactical sprint |
 | C | Crouch. Press while sprinting to slide |
 | Space | Jump, or climb a ledge you're facing |
-| R, Q or wheel | Reload, switch weapon |
+| R | Reload |
+| 1, 2 or wheel | Switch weapon |
+| Q / E (hold) | Peek: lean left or right round cover |
 | G, V | Your equipment, your melee weapon |
 | V while aiming | Mount: brace on the cover in front. At a corner you lean out, over a ledge you rise up. A third of the recoil, half the spread. Move or stop aiming to get off |
-| Z | Dodge roll (less damage while rolling) |
 | X (hold) | Lunchbox lid shield: blocks shots from the front, reload behind it |
 | 3, 4, 5 | Scorestreaks |
 | Tab, Esc | Scoreboard, pause |
@@ -72,7 +73,7 @@ The sun only gets into the room through the window, so there's a real patch of s
 ## Staying alive
 - **Cancel a reload** by firing, sprinting or knifing. Once the new mag is in, it counts.
 - **Ammo boxes** drop from every soldier who goes down. **Ammo crates** (under the bed, on the desk, by the toy chest, by the door) refill you completely every 30 seconds.
-- **Dodge roll** and the **lunchbox lid** give you a way out when you're caught reloading.
+- **Peeking** (Q/E), **mounting** (V while aiming) and the **lunchbox lid** give you ways to fight from cover.
 
 ## Scorestreaks
 Earn score without getting snapped. **300:** RC Car Bomb. **400:** Paper Plane UAV. **550:** Marble Strike.

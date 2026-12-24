@@ -237,7 +237,7 @@ export function updateHud(dt) {
   if (!me.alive) set('respawn', me.respawnAt > 1e8 ? 'You\'re back when this wave is cleared' : `Back in ${Math.max(0, me.respawnAt - game.time).toFixed(1)}`);
   show('clickin', game.screen === 'playing' && needsClick() && !m.over);
   show('prompt', alive && atChest(me));
-  if (atChest(me)) set('prompt', `<kbd>F</kbd> Surprise gun <b class="${me.cash < CHEST.gun ? 'no' : ''}">${CHEST.gun}</b> <kbd>E</kbd> Ammo <b class="${me.cash < CHEST.ammo ? 'no' : ''}">${CHEST.ammo}</b>`);
+  if (atChest(me)) set('prompt', `<kbd>F</kbd> Surprise gun <b class="${me.cash < CHEST.gun ? 'no' : ''}">${CHEST.gun}</b> <kbd>B</kbd> Ammo <b class="${me.cash < CHEST.ammo ? 'no' : ''}">${CHEST.ammo}</b>`);
   show('vitals', alive && !rc);
   show('ammo', alive && !rc);
   if (!me.weapons.length) return 0;
@@ -260,7 +260,6 @@ export function updateHud(dt) {
   $('reloadHint').classList.toggle('urgent', empty);
   set('reloadHint', 'No ammo');
   // can you roll, and how much lid is left
-  $('dodgeKey').classList.toggle('cool', me.dodgeCool > 0);
   $('lidKey').classList.toggle('cool', !me.shieldUp && me.shieldLeft < SHIELD.min);
   $('lidKey').classList.toggle('up', me.shieldUp);
   $('lidKey').style.setProperty('--v', me.shieldLeft / SHIELD.time);

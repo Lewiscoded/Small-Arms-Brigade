@@ -26,7 +26,7 @@ export const newCmd = () => ({
   jump: false, crouch: false, crouchPressed: false, sprint: false, tac: false,
   fire: false, firePressed: false, ads: false, reload: false,
   swap: false, grenade: false, melee: false,
-  dodge: false, shield: false, mount: false,
+  shield: false, mount: false, peek: 0,
 });
 
 let nextId = 1;
@@ -117,20 +117,6 @@ export function stepFighter(f, dt, time) {
     f.shieldUp = raise;
     f.shieldLeft = f.shieldUp ? f.shieldLeft - dt : Math.min(SHIELD.time, f.shieldLeft + dt * SHIELD.recharge);
 
-    // dodge roll: whichever way you're moving, or backwards
-    f.dodgeCool = Math.max(0, f.dodgeCool - dt);
-    if (c.dodge && f.dodgeCool <= 0 && f.grounded && f.slide <= 0 && !f.broken) {
-      if (want > 0.1) f.dodgeDir.set(c.x / want, 0, c.z / want);
-      else f.dodgeDir.set(Math.sin(f.yaw), 0, Math.cos(f.yaw));
-      f.dodge = DODGE.time;
-      f.dodgeCool = DODGE.cool;
-      f.shieldUp = false;
-      f.vel.y = 3;
-      f.grounded = false;
-      emit('dodge', f);
-    }
-    if (f.dodge > 0) f.dodge -= dt;
-
     // mounting: V while aiming braces you on the cover in front. Moving, jumping or letting go of aim
     // gets you off it again
     if (c.mount && !f.broken) {
@@ -144,7 +130,15 @@ export function stepFighter(f, dt, time) {
       }
     }
     if (f.mount && (!c.ads || want > 0.2 || c.jump || !f.grounded || f.dodge > 0 || f.shieldUp || Math.abs(angleDiff(f.yaw, f.mount.yaw)) > 1.1)) f.mount = null;
-    f.lean = lerp(f.lean, f.mount ? f.mount.lean : 0, damp(12, dt));
+    // peeking: hold Q or E to lean out, any time you're not sprinting or mounted. Not through walls,
+    // though: a wall at your side stops the lean short
+    let leanTo = f.mount ? f.mount.lean : f.sprinting || f.slide > 0 || f.broken ? 0 : clamp(c.peek || 0, -1, 1);
+    if (leanTo && !f.mount) {
+      const side = new V3(Math.cos(f.yaw) * Math.sign(leanTo), 0, -Math.sin(f.yaw) * Math.sign(leanTo));
+      const hit = rayWorld(new V3(f.pos.x, f.pos.y + f.eye, f.pos.z), side, MOUNT.lean + 0.25);
+      if (hit) leanTo = Math.sign(leanTo) * clamp((hit.t - 0.25) / MOUNT.lean, 0, 1);
+    }
+    f.lean = lerp(f.lean, leanTo, damp(12, dt));
     f.rise = lerp(f.rise, f.mount ? f.mount.rise : 0, damp(12, dt));
     {
       const yaw = f.mount ? f.mount.yaw : f.yaw;
@@ -175,7 +169,7 @@ export function stepFighter(f, dt, time) {
 
     let speed = f.tacOn ? MOVE.tac : f.sprinting ? MOVE.sprint : f.crouched ? MOVE.crouch : lerp(MOVE.walk, MOVE.ads, f.ads);
     f.soaked = Math.max(0, f.soaked - dt);
-    speed *= gun.move * f.pace * (f.shieldUp ? 0.75 : 1) * (f.soaked > 0 ? 0.68 : 1); // soaked: heavy and slow
+    speed *= gun.move * f.pace * (f.shieldUp ? 0.75 : 1) * (Math.abs(f.lean) > 0.3 ? 0.6 : 1) * (f.soaked > 0 ? 0.68 : 1); // soaked: heavy and slow
 
     if (f.lunge) {
       // a melee lunge carries you into the target

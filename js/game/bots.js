@@ -33,13 +33,12 @@ const COMFORT = { ar: 16, smg: 8, shotgun: 5, lmg: 18, sniper: 32, pistol: 10, b
 export const newBrain = () => ({
   target: null, seenFor: 0, lastSeen: null, lastSeenAt: -99, scanAt: 0, aimHead: false,
   path: null, at: 0, repathAt: 0, stuck: 0, spot: new V3(), strafe: 1, strafeAt: 0, errX: 0, errY: 0, errAt: 0, goalErrX: 0, goalErrY: 0,
-  burst: 0, streakAt: 0, dodgeWish: false, crouchUntil: 0, scanYaw: 0,
+  burst: 0, streakAt: 0, crouchUntil: 0, scanYaw: 0,
 });
 
 on('spawn', (f) => { f.brain = newBrain(); });
 on('hurt', ({ target, by }) => {
   if (!target.isBot || !target.brain || by === target) return;
-  if (Math.random() < 0.12 + SKILLS[target.skill].head * 0.6) target.brain.dodgeWish = true; // roll out of it
   if (target.brain.target) return;
   target.brain.lastSeen = by.pos.clone(); // turn toward whoever shot them
   target.brain.lastSeenAt = game.time;
@@ -214,9 +213,7 @@ export function thinkBot(f, dt) {
   if (t) {
     // reloading in a fight: hide behind the lid. Got hit: maybe roll
     if (f.reloading > 0 && f.skill > 0 && f.pos.distanceTo(t.pos) > 4) c.shield = true;
-    if (brain.dodgeWish) c.dodge = true;
   }
-  brain.dodgeWish = false;
   const nade = grenadesNear(f.pos, 4.5);
   if (nade) {
     const dx = f.pos.x - nade.pos.x, dz = f.pos.z - nade.pos.z, d = Math.hypot(dx, dz) || 1;
