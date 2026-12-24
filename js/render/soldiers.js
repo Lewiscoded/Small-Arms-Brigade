@@ -37,29 +37,98 @@ export function limb(a, b, r0, r1 = r0) {
 }
 
 const HIP = 0.9, LEG = 0.43;
+
+/* More shapes for the sculpted figure */
+/** A ring lying flat (around y): belts, cuffs, the band on a helmet. */
+const ring = (r, tube, x, y, z, sz = 1, seg = 28) => flat(new THREE.TorusGeometry(r, tube, 8, seg)).rotateX(Math.PI / 2).scale(1, 1, sz).translate(x, y, z);
+/** Turned around y from a profile of [radius, height] points. */
+const lathe = (pts, seg = 28) => flat(new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg));
+/** A cylinder lying along x. */
+const rod = (r, len, x, y, z, seg = 16) => flat(new THREE.CylinderGeometry(r, r, len, seg)).rotateZ(Math.PI / 2).translate(x, y, z);
+/** A hand: palm, fingers curled round a grip, a thumb. */
+const hand = (x, y, z, side = 1) => [
+  block(0.07, 0.075, 0.085, x, y, z, 0.03),
+  block(0.075, 0.05, 0.06, x, y - 0.035, z - 0.02, 0.022),
+  limb([x - side * 0.035, y + 0.01, z + 0.01], [x - side * 0.045, y - 0.005, z - 0.045], 0.016, 0.014),
+];
+/** An arm from shoulder to wrist through the elbow, with the sleeve rolled up above the elbow. */
+function arm(sh, el, wr, side) {
+  const cuff = new V3(...sh).lerp(new V3(...el), 0.78).toArray();
+  return [
+    limb(sh, el, 0.078, 0.066),
+    limb(el, wr, 0.062, 0.046),
+    ring(0.071, 0.02, 0, 0, 0, 1, 20).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), new V3(...el).sub(new V3(...sh)).normalize())).translate(...cuff), // rolled sleeve
+    ...hand(...wr, side),
+  ];
+}
+
+const torso = lathe([[0.0, 0.0], [0.165, 0.0], [0.172, 0.07], [0.178, 0.15], [0.196, 0.28], [0.212, 0.4], [0.205, 0.48], [0.17, 0.54], [0.11, 0.58], [0.06, 0.6], [0.0, 0.6]], 32).scale(1, 1, 0.7);
 const GEO = {
-  thigh: mergeGeometries([limb([0, 0, 0], [0, -LEG, 0], 0.105, 0.08), block(0.09, 0.14, 0.1, 0.07, -0.16, 0)]),
-  shin: mergeGeometries([limb([0, 0, 0], [0, -LEG + 0.08, 0], 0.08, 0.065), block(0.14, 0.12, 0.28, 0, -LEG + 0.03, -0.05, 0.05)]),
+  // trouser leg: a cargo pocket on the outside, a crease at the knee
+  thigh: mergeGeometries([
+    limb([0, 0, 0], [0, -LEG, 0], 0.106, 0.082),
+    block(0.05, 0.12, 0.11, 0.088, -0.19, 0.0, 0.02), block(0.058, 0.03, 0.118, 0.092, -0.125, 0.0, 0.012), // pocket and flap
+    ring(0.083, 0.01, 0, -LEG + 0.04, 0, 1, 20),
+  ]),
+  // lower leg tucked into a lace-up boot
+  shin: mergeGeometries([
+    limb([0, 0, 0], [0, -LEG + 0.12, 0], 0.082, 0.07),
+    ring(0.074, 0.022, 0, -0.27, 0, 1, 20), // trousers bloused over the boot top
+    flat(new THREE.CylinderGeometry(0.068, 0.072, 0.13, 20)).translate(0, -0.33, 0),
+    block(0.125, 0.09, 0.2, 0, -LEG + 0.045, -0.055, 0.04), // foot
+    ball(0.062, 0, -LEG + 0.04, -0.15, 0.7, 1.1), // toe cap
+    block(0.135, 0.028, 0.27, 0, -LEG + 0.0, -0.06, 0.01), // sole
+    block(0.12, 0.04, 0.07, 0, -LEG + 0.02, 0.035, 0.012), // heel
+    ...[0, 1, 2].map((i) => block(0.07, 0.012, 0.016, 0, -0.3 - i * 0.035, -0.066, 0.005)), // laces
+  ]),
   body: mergeGeometries([
-    block(0.42, 0.5, 0.25, 0, 0.33, 0, 0.1), block(0.36, 0.2, 0.24, 0, 0.04, 0, 0.08), block(0.4, 0.06, 0.28, 0, 0.11, 0, 0.02),
-    block(0.09, 0.11, 0.07, -0.13, 0.1, -0.15, 0.02), block(0.09, 0.11, 0.07, 0.13, 0.1, -0.15, 0.02), // pouches
-    block(0.32, 0.36, 0.16, 0, 0.36, 0.19, 0.05), limb([-0.15, 0.58, 0.2], [0.15, 0.58, 0.2], 0.055), // pack and bedroll
-    block(0.045, 0.42, 0.27, -0.12, 0.36, -0.005, 0.015), block(0.045, 0.42, 0.27, 0.12, 0.36, -0.005, 0.015), // straps
-    limb([0.23, 0.5, 0], [0.31, 0.25, -0.05], 0.08, 0.065), limb([0.31, 0.25, -0.05], [0.1, 0.34, -0.26], 0.065, 0.05), ball(0.062, 0.09, 0.35, -0.28),
-    limb([0, 0.55, 0], [0, 0.68, -0.01], 0.065),
+    torso,
+    ball(0.088, 0.2, 0.48, 0, 1, 0.9), ball(0.088, -0.2, 0.48, 0, 1, 0.9), // shoulders
+    ring(0.07, 0.024, 0, 0.575, -0.01, 0.85), // collar
+    // chest pockets with button flaps
+    block(0.1, 0.09, 0.03, 0.085, 0.37, -0.138, 0.015), block(0.1, 0.09, 0.03, -0.085, 0.37, -0.138, 0.015),
+    block(0.108, 0.03, 0.035, 0.085, 0.41, -0.14, 0.01), block(0.108, 0.03, 0.035, -0.085, 0.41, -0.14, 0.01),
+    ball(0.011, 0.085, 0.4, -0.158), ball(0.011, -0.085, 0.4, -0.158),
+    // web belt, buckle, ammo pouches, canteen
+    ring(0.178, 0.028, 0, 0.12, 0, 0.72, 32), block(0.065, 0.055, 0.02, 0, 0.12, -0.133, 0.008),
+    ...[-0.13, -0.065, 0.065, 0.13].map((x) => block(0.058, 0.085, 0.05, x, 0.085, -0.13, 0.018)),
+    ...[-0.13, -0.065, 0.065, 0.13].map((x) => block(0.062, 0.022, 0.055, x, 0.13, -0.132, 0.008)),
+    flat(new THREE.CylinderGeometry(0.058, 0.058, 0.13, 20)).scale(1, 1, 0.6).translate(0.165, 0.05, 0.075),
+    flat(new THREE.CylinderGeometry(0.02, 0.02, 0.03, 12)).translate(0.165, 0.13, 0.075),
+    // suspender straps over the shoulders
+    limb([0.1, 0.14, -0.13], [0.11, 0.5, -0.115], 0.016), limb([0.11, 0.5, -0.115], [0.11, 0.56, 0.0], 0.016), limb([0.11, 0.56, 0.0], [0.1, 0.3, 0.14], 0.016),
+    limb([-0.1, 0.14, -0.13], [-0.11, 0.5, -0.115], 0.016), limb([-0.11, 0.5, -0.115], [-0.11, 0.56, 0.0], 0.016), limb([-0.11, 0.56, 0.0], [-0.1, 0.3, 0.14], 0.016),
+    ball(0.032, 0.11, 0.45, -0.145, 1.15), flat(new THREE.CylinderGeometry(0.012, 0.012, 0.03, 8)).translate(0.11, 0.49, -0.145), // grenade on the strap
+    // backpack, its flap, and the bedroll on top
+    block(0.3, 0.3, 0.12, 0, 0.35, 0.19, 0.05), block(0.31, 0.11, 0.135, 0, 0.45, 0.19, 0.04),
+    block(0.04, 0.2, 0.01, 0.08, 0.3, 0.255, 0.005), block(0.04, 0.2, 0.01, -0.08, 0.3, 0.255, 0.005),
+    rod(0.058, 0.38, 0, 0.555, 0.2, 18), ring(0.059, 0.008, 0, 0, 0, 1, 16).rotateZ(Math.PI / 2).translate(0.12, 0.555, 0.2), ring(0.059, 0.008, 0, 0, 0, 1, 16).rotateZ(Math.PI / 2).translate(-0.12, 0.555, 0.2),
+    // right arm, holding the gun
+    ...arm([0.23, 0.48, 0], [0.31, 0.25, -0.06], [0.1, 0.34, -0.27], 1),
+    limb([0, 0.55, 0], [0, 0.68, -0.01], 0.062), // neck
   ]),
   // the left arm is its own piece, so it can reach for a new magazine. It hinges at the shoulder
-  armL: mergeGeometries([limb([0, 0, 0], [-0.02, -0.23, -0.24], 0.08, 0.065), limb([-0.02, -0.23, -0.24], [0.25, -0.14, -0.55], 0.065, 0.05), ball(0.062, 0.27, -0.13, -0.57)]),
+  armL: mergeGeometries(arm([0, 0, 0], [-0.02, -0.23, -0.24], [0.25, -0.14, -0.55], -1)),
   mag: block(0.05, 0.17, 0.08, 0.27, -0.2, -0.57, 0.015),
   // the lunchbox lid: red frame, a scratched clear window, and a strap
   lid: mergeGeometries([block(0.74, 0.12, 0.05, 0, 0.42, 0, 0.02), block(0.74, 0.12, 0.05, 0, -0.42, 0, 0.02), block(0.12, 0.96, 0.05, 0.31, 0, 0, 0.02), block(0.12, 0.96, 0.05, -0.31, 0, 0, 0.02)]),
   pane: block(0.52, 0.74, 0.02, 0, 0, 0, 0.005),
   eyes: mergeGeometries([ball(0.026, 0.05, 0.1, -0.115), ball(0.026, -0.05, 0.1, -0.115)]),
   head: mergeGeometries([
-    ball(0.125, 0, 0.1, 0, 1.15), block(0.12, 0.07, 0.07, 0, 0.02, -0.08, 0.03), block(0.035, 0.045, 0.04, 0, 0.09, -0.135, 0.015),
-    block(0.17, 0.02, 0.03, 0, 0.135, -0.11, 0.008), // brow
-    ball(0.178, 0, 0.155, 0.01, 0.82, 1.12), flat(new THREE.CylinderGeometry(0.186, 0.2, 0.03, 24)).scale(1, 1, 1.14).translate(0, 0.14, 0.01),
-    limb([0.13, 0.12, -0.02], [0, -0.02, -0.07], 0.012), limb([-0.13, 0.12, -0.02], [0, -0.02, -0.07], 0.012), // chin strap
+    // the face: skull, jaw and chin, a nose, a brow that means business, ears
+    ball(0.112, 0, 0.1, 0, 1.12, 1.02),
+    block(0.15, 0.08, 0.12, 0, 0.025, -0.035, 0.04),
+    ball(0.04, 0, 0.0, -0.09, 0.9, 0.9),
+    limb([0, 0.125, -0.108], [0, 0.075, -0.138], 0.016, 0.026),
+    limb([-0.062, 0.14, -0.1], [0.062, 0.14, -0.1], 0.019),
+    ball(0.032, 0.112, 0.095, 0.005, 1.1, 0.55), ball(0.032, -0.112, 0.095, 0.005, 1.1, 0.55),
+    block(0.06, 0.008, 0.02, 0, 0.045, -0.115, 0.004), // a thin, determined mouth
+    // the helmet: a dome, a flared brim, a band round it, and the chin strap
+    flat(new THREE.SphereGeometry(0.168, 36, 16, 0, Math.PI * 2, 0, Math.PI / 2)).scale(1, 0.86, 1.12).translate(0, 0.135, 0.01),
+    lathe([[0.163, 0.0], [0.192, -0.022], [0.198, -0.034], [0.19, -0.038], [0.16, -0.012]], 36).scale(1, 1, 1.12).translate(0, 0.14, 0.01),
+    ring(0.164, 0.009, 0, 0.17, 0.01, 1.12, 36),
+    limb([0.128, 0.12, -0.005], [0.07, 0.0, -0.045], 0.006), limb([-0.128, 0.12, -0.005], [-0.07, 0.0, -0.045], 0.006),
+    limb([0.07, 0.0, -0.045], [-0.07, 0.0, -0.045], 0.006),
   ]),
 };
 
